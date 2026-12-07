@@ -39,6 +39,8 @@ export const FEEL = {
   trayBelow: 0.34,        // and this far under eye height
   trayTilt: 12,           // degrees its far edge tips up toward you
   trayHover: 0.03,        // how far over it the cube's lowest corner floats
+  trayScaleMin: 0.5,      // two hands on the tray scale it, and the cube with it, between these
+  trayScaleMax: 3,
   paletteEase: 0.06,      // the cube eases after the tray as it's carried
   reach: 0.03,            // a pinch this close to the cube takes the ring
   touch: 0.008,           // a fingertip this close to the cube picks where it touches
@@ -49,6 +51,9 @@ export const FEEL = {
   pinchOn: 0.025,         // thumb to index tip, to pinch
   pinchOff: 0.045,        // and to let go
   linger: 0.1,            // held still this long while picking, the face breaks into tiles
+  reopen: 0.5,            // after sliding off the tiles, how long before they can open again
+  rest: 0.12,             // the ring on a tile this long: that's the tile letting go takes
+  letGo: 0.006,           // pinching, the fingers parting this much from their closest freezes the ring, to let go
   lingerStill: 0.012,     // of the cube's size, the ring can drift and still be still
   shatter: 0.45,          // the face parting into tiles, and closing up again
   tileStagger: 0.2        // of that, how far apart the tiles start
@@ -58,15 +63,15 @@ export const FEEL = {
 export const PANEL = {
   width: 0.56,            // the drawing, at full size
   height: 0.4,
-  openScale: 0.36,        // of full size, how big it all opens: small enough to take in at a glance
-  distance: 0.48,         // straight ahead of you
+  openScale: 0.72,        // of full size, how big it all opens
+  distance: 0.55,         // straight ahead of you
   below: 0.12,            // under eye height
   lean: 14,               // degrees it leans back toward you
   paper: '#f7f3ea',
   blank: '#dbd6c9',       // an area with no color in it yet — darker than the palest color, so a fill always shows
   line: '#4b4439',        // the outlines
   lineWidth: 0.55,        // of the drawing's own 140 units across, so about 2mm on the paper
-  numberInk: '#6f685b',
+  numberInk: '#5c564b',   // 5:1 on a blank area, 6.6:1 on the paper (WCAG AA)
   numberSize: 7,          // likewise: the numbers in the areas, about 3cm
 
   match: 0.3,             // the cube's color this near a number's counts as that number
@@ -91,7 +96,7 @@ export const PANEL = {
   glass: 0.16,            // how milky the frame's frosted glass is
   slabGlass: 0.26,        // and the slabs'
   frost: 0.5,             // how grainy and clouded the frosting is
-  scrim: 0.42,            // the dark wash behind the slabs' ink, so it reads in a bright room
+  scrim: 0.9,             // the dark wash behind the slabs' ink: at 0.9 their text is AA even against a white room
   showNear: 0.15,         // a hand or controller this close shows the frame
   hideFar: 0.2,           // and nothing within this hides it
   fade: 0.15,             // seconds to fade in or out

@@ -1,7 +1,8 @@
 // The tray: a pane of frosted glass the cube floats over, so no hand has to hold it up. It opens in front of you, low
 // and to the right, where the hand that picks can reach the cube without holding anything up. Pinch it, grip it, or
 // point at it and pull the trigger to carry it anywhere; it turns to face you as it goes, and stays where it's let go.
-// Either hand can carry it. A pinch on the cube itself picks a color, not the tray.
+// Either hand can carry it; with both, move it and scale it, and the cube scales with it. A pinch on the cube itself
+// picks a color, not the tray.
 import * as THREE from 'three';
 import { FEEL as F, PANEL as P } from './settings.js';
 import { Slab, px, roundRect, INK } from './slab.js';
@@ -21,7 +22,9 @@ export class Tray {
     this.slab.group.rotation.x = -Math.PI / 2; // its face up; the canvas's bottom edge is the edge nearest you
     this.opened = false;
     this.inputs = new Map();         // per input: pinch and button states
-    this.grab = null;                // { id, kind: 'point' | 'ray', offset, dist }
+    this.grabs = new Map();          // input -> { kind: 'point' | 'ray', offset, dist }
+    this.pair = null;                // two hands' starting state
+    this.scale = 1;                  // two hands scale it, and the cube with it
     this.hover = false;
     this.applySettings();
   }
@@ -56,21 +59,21 @@ export class Tray {
     this.root.quaternion.slerp(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(to.x, to.z)), k);
   }
 
-  /** Where the cube's lowest corner rests: over the middle of the pane. */
-  get top() { return this.slab.group.getWorldPosition(v3()).add(v3(0, F.trayHover, 0)); }
+  /** Where the cube's lowest corner rests: over the middle of the pane, as far over it as the tray is scaled. */
+  get top() { return this.slab.group.getWorldPosition(v3()).add(v3(0, F.trayHover * this.scale, 0)); }
 
   /** Is this input carrying the tray? The cube and the drawing leave it alone then. */
-  uses(id) { return !!this.grab && this.grab.id === id; }
+  uses(id) { return this.grabs.has(id); }
 
-  /** How far a world point is from the pane (0 on it). */
+  /** How far a world point is from the pane (0 on it), in meters. */
   distance(world) {
     const l = this.slab.group.worldToLocal(world.clone()), hw = F.trayWidth / 2, hh = F.trayDepth / 2;
     const across = Math.hypot(Math.max(0, Math.abs(l.x) - hw), Math.max(0, Math.abs(l.y) - hh));
     const depth = l.z > 0 ? l.z : Math.max(0, -l.z - P.thickness);
-    return Math.hypot(across, depth);
+    return Math.hypot(across, depth) * this.scale;
   }
 
-  /** How far along a ray it meets the pane, or null. */
+  /** How far along a ray (in meters) it meets the pane, or null. */
   rayHit(ray) {
     const g = this.slab.group, inv = g.getWorldQuaternion(new THREE.Quaternion()).invert();
     const o = g.worldToLocal(ray.origin.clone()), d = ray.direction.clone().applyQuaternion(inv);
@@ -78,7 +81,7 @@ export class Tray {
     const dist = -o.z / d.z;
     if (dist <= 0) return null;
     const p = o.addScaledVector(d, dist);
-    return Math.abs(p.x) <= F.trayWidth / 2 && Math.abs(p.y) <= F.trayDepth / 2 ? dist : null;
+    return Math.abs(p.x) <= F.trayWidth / 2 && Math.abs(p.y) <= F.trayDepth / 2 ? dist * this.scale : null;
   }
 
   handPoint(input, grab) {
@@ -86,13 +89,24 @@ export class Tray {
     return input.hand ? input.thumb.clone().lerp(input.index, 0.5) : input.grip;
   }
 
+  /** The hands on it changed: each keeps where it holds the tray from, and two hands start from how it is now. */
+  regrip(byId) {
+    for (const [id, g] of this.grabs) {
+      const input = byId.get(id), p = input && this.handPoint(input, g);
+      if (p) g.offset = this.root.position.clone().sub(p);
+    }
+    this.pair = null;
+  }
+
   /**
    * Every frame in a headset. `inputs` as the panel takes them; `busy(id)`: the cube or the drawing has that input;
-   * `onCube(point)` / `rayOnCube(ray)`: a pinch there or a ray that way is for the cube, not the tray.
+   * `onCube(point)` / `rayOnCube(ray)`: a pinch there or a ray that way is for the cube, not the tray. One hand carries
+   * it; two carry it and scale it, the cube with it, by how far apart they move.
    */
   update(dt, { head, inputs, busy, onCube, rayOnCube, pinchOn, pinchOff }) {
     this.root.visible = true;
-    const seen = new Set();
+    const seen = new Set(), byId = new Map(inputs.map((i) => [i.id, i]));
+    let changed = false;
     this.hover = false;
     for (const input of inputs) {
       const id = input.id;
@@ -107,7 +121,7 @@ export class Tray {
       }
       s.select = input.select; s.squeeze = input.squeeze;
 
-      if (!this.grab && !busy(id)) {
+      if (!this.grabs.has(id) && !busy(id)) {
         let grab = null;
         const rayDist = input.ray && !rayOnCube(input.ray) ? this.rayHit(input.ray) : null;
         if (input.hand) {
@@ -121,29 +135,40 @@ export class Tray {
           if (input.grip && fresh.squeeze && this.distance(input.grip) <= P.grabGrip) grab = { kind: 'point' };
           else if (fresh.select && rayDist !== null) grab = { kind: 'ray', dist: rayDist };
         }
-        if (grab) {
-          const p = this.handPoint(input, grab);
-          if (p) {
-            this.grab = { ...grab, id, offset: this.root.position.clone().sub(p) };
-            sfx.grab();
-            rumble(input.source, 0.35, 25);
-          }
+        if (grab && this.handPoint(input, grab)) {
+          this.grabs.set(id, grab);
+          changed = true;
+          sfx.grab();
+          rumble(input.source, 0.35, 25);
         }
       }
 
-      if (this.uses(id)) {
-        const g = this.grab;
+      const g = this.grabs.get(id);
+      if (g) {
         const holding = g.kind === 'ray' ? input.select || s.pinching : input.hand ? s.pinching : input.squeeze;
-        const p = holding && this.handPoint(input, g);
-        if (!p) { this.grab = null; sfx.drop(); continue; }
-        this.root.position.copy(p).add(g.offset);
-        this.face(head, 1 - Math.exp(-dt / P.faceEase));
+        if (!holding || !this.handPoint(input, g)) { this.grabs.delete(id); changed = true; sfx.drop(); }
       }
     }
-    for (const id of [...this.inputs.keys()]) if (!seen.has(id)) { this.inputs.delete(id); if (this.uses(id)) this.grab = null; }
+    for (const id of [...this.inputs.keys()]) if (!seen.has(id)) { this.inputs.delete(id); if (this.grabs.delete(id)) changed = true; }
+    if (changed) this.regrip(byId);
 
-    this.slab.update(dt, !!this.grab || this.hover, this.tip.worldToLocal(head.clone()));
+    const held = [...this.grabs].map(([id, g]) => [byId.get(id), g]).filter(([i]) => i);
+    if (held.length === 1) {
+      const [input, g] = held[0];
+      this.root.position.copy(this.handPoint(input, g)).add(g.offset);
+      this.face(head, 1 - Math.exp(-dt / P.faceEase));
+    } else if (held.length >= 2) {
+      const [[ia, ga], [ib, gb]] = held, a = this.handPoint(ia, ga), b = this.handPoint(ib, gb);
+      if (!this.pair) this.pair = { a: a.clone(), b: b.clone(), p: this.root.position.clone(), s: this.scale };
+      const o = this.pair, mid0 = o.a.clone().lerp(o.b, 0.5), mid = a.clone().lerp(b, 0.5);
+      this.scale = THREE.MathUtils.clamp(o.s * (a.distanceTo(b) / Math.max(1e-4, o.a.distanceTo(o.b))), F.trayScaleMin, F.trayScaleMax);
+      this.root.position.copy(mid).add(o.p.clone().sub(mid0).multiplyScalar(this.scale / o.s));
+      this.face(head, 1 - Math.exp(-dt / P.faceEase));
+    }
+    this.root.scale.setScalar(this.scale);
+
+    this.slab.update(dt, this.grabs.size > 0 || this.hover, this.tip.worldToLocal(head.clone()));
   }
 
-  hide() { this.root.visible = false; this.grab = null; }
+  hide() { this.root.visible = false; this.grabs.clear(); this.pair = null; }
 }

@@ -5,24 +5,35 @@ import { PANEL as P } from './settings.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// Canvas pixels to the meter, at the drawing's full size. It opens at about a third of that (PANEL.openScale), so this
-// is high enough that the text still has about 30 pixels to a degree there.
-export const PX = 6400;
+// Canvas pixels to the meter, at the drawing's full size. It opens smaller (PANEL.openScale): this keeps about 30
+// pixels to a degree for the text there.
+export const PX = 4400;
 export const px = (m) => Math.max(1, Math.round(m * PX));
 
-// Light ink on a dark wash: it reads over whatever the glass is in front of, a bright room or a dark one.
+// Light ink on a dark wash: it reads over whatever the glass is in front of, a bright room or a dark one. Every ink
+// here meets WCAG AA (4.5:1) in the worst case, the wash (PANEL.scrim, 0.9) in front of a white room: the plain text
+// about 6.2:1, `dim` 5.4:1, `faint` 4.9:1. The wash leaves a rim of the frosted glass showing round each slab.
 export const INK = {
   text: '#f8f4ec',
-  dim: 'rgba(248,244,236,0.64)',
-  faint: 'rgba(248,244,236,0.3)',
+  dim: 'rgba(248,244,236,0.86)',
+  faint: 'rgba(248,244,236,0.76)',
   scrim: () => `rgba(17,15,13,${P.scrim})`,
-  edge: 'rgba(255,255,255,0.16)'
+  edge: 'rgba(255,255,255,0.22)'
 };
 
-/** Black or white, whichever reads on this color. */
+/** WCAG relative luminance of a #rrggbb color. */
+export function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((k) => {
+    const c = parseInt(hex.slice(k, k + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Near-black or white, whichever has more contrast on this color (by WCAG's measure). */
 export function inkOn(hex) {
-  const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255);
-  return 0.299 * r + 0.587 * g + 0.114 * b > 0.62 ? '#1b1813' : '#ffffff';
+  const L = luminance(hex), dark = luminance('#1b1813');
+  return (L + 0.05) / (dark + 0.05) >= 1.05 / (L + 0.05) ? '#1b1813' : '#ffffff';
 }
 
 /** A rounded rectangle path, from its top-left corner, in canvas pixels. */
@@ -85,10 +96,10 @@ export function glassMaterial() {
   });
 }
 
-/** The wash behind a slab's ink, over its whole face. */
+/** The wash behind a slab's ink: over its face, short of a thin rim where the frosted glass shows. */
 export function scrim(ctx, w, h, radius = 0.012) {
-  const line = Math.max(1, px(0.0008)), r = px(radius);
-  roundRect(ctx, line / 2, line / 2, w - line, h - line, r);
+  const line = Math.max(1, px(0.0008)), rim = px(0.0035), r = Math.max(1, px(radius) - rim);
+  roundRect(ctx, rim + line / 2, rim + line / 2, w - 2 * rim - line, h - 2 * rim - line, r);
   ctx.fillStyle = INK.scrim();
   ctx.fill();
   ctx.strokeStyle = INK.edge;

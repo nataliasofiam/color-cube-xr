@@ -21,7 +21,8 @@ import { sfx, rumble } from './sfx.js';
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = v3(0, 1, 0);
 const ART_PX = 2800;    // the drawing's canvas, pixels to the meter at full size: it opens at about a third of that
-const TONE = { good: '#a6f0b4', bad: '#ffb0a6', hint: '#f8f4ec', '': 'rgba(248,244,236,0.64)' }; // the banner's top line
+// The banner's top line: good news, bad, a hint, or plain. Each is AA on the slabs' wash (slab.js): good 5.1:1, bad 4.9:1.
+const TONE = { good: '#a6f0b4', bad: '#ffcfc8', hint: '#f8f4ec', '': INK.dim };
 
 /** Bits of colored paper: the sparks off an area as it fills, and the confetti when a drawing is done. */
 class Sparks {
@@ -384,8 +385,7 @@ export class Panel {
         const y = top + i * pitch, mid = y + sw / 2, left = d.left(c.n);
         if (c.n === flash) { // the number that just went in, lit up for a moment
           roundRect(ctx, u(pad * 0.4), u(y - 0.006), u(LW - pad * 0.8), u(sw + 0.012), u(0.01));
-          ctx.fillStyle = 'rgba(166,240,180,0.22)';
-          ctx.fill();
+          // An outline only: a fill under the row would take its text below AA.
           ctx.strokeStyle = TONE.good;
           ctx.lineWidth = u(0.0012);
           ctx.stroke();
@@ -648,11 +648,19 @@ export class Panel {
     // On the whole face it doesn't count: you go down to the tiles to choose.
     if (onTiles && !this.wasOnTiles) this.tookHere = false;
     this.wasOnTiles = onTiles;
-    const n = onTiles ? d.numberFor(rgb, P.match) : 0;
-    if (n && n === this.dwellOn) this.dwelt += dt;
+    // A held number is sticky, so a hand's tremor at the edge of its color doesn't start the hold over and over (and
+    // ping each time): it keeps its hold a little past its match distance, and through a slip of a quarter second
+    // off it, which pauses the hold rather than restarting it. The ping sounds once for a number, not on every return.
+    let n = onTiles ? d.numberFor(rgb, P.match) : 0;
+    const keep = this.dwellOn;
+    if (onTiles && keep && n !== keep && d.left(keep) && apart(rgb, d.color(keep).rgb) <= P.match * 1.25) n = keep;
+    if (n && n === keep) { this.dwelt += dt; this.slip = 0; }
+    else if (onTiles && keep && !n && (this.slip = (this.slip || 0) + dt) < 0.25) n = keep;
     else {
-      if (n) { sfx.found(n); rumble(feel, 0.25, 20); }
-      this.dwellOn = n; this.dwelt = 0;
+      const t = performance.now();
+      if (n && (n !== this.foundN || t - this.foundAt > 1500)) { sfx.found(n); rumble(feel, 0.25, 20); }
+      if (n) { this.foundN = n; this.foundAt = t; }
+      this.dwellOn = n; this.dwelt = 0; this.slip = 0;
     }
     this.dwell = n ? Math.min(1, this.dwelt / P.dwell) : 0;
     sfx.charge(this.dwell);

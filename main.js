@@ -236,6 +236,8 @@ function openGrid() {
   shatterTo = 1;
   updateTiles(0);
   lastTile = grid.tile.join();
+  tileFor = 0;
+  rested = grid.color; // it opens on the color you held still on
   sfx.open();
   rumble(sources.right && sources.right.source, 0.3, 30);
 }
@@ -250,16 +252,22 @@ function closeGrid(color) {
   anchor = picked.color;
   showRing();
 }
-const commitGrid = () => closeGrid(grid.color);
-const exitGrid = () => { sfx.close(); closeGrid(grid.actual()); };
+const commitGrid = (color = grid.color) => closeGrid(color);
+const exitGrid = () => { sfx.close(); closedAt = performance.now(); closeGrid(grid.actual()); };
+let closedAt = 0; // when the tiles last closed without a choice: they wait a moment before opening again
 
-// Onto another tile: a click, a tick on the controller, and the ring kicks.
-let lastTile = '';
-function tileTicks() {
-  if (!grid) return;
+// Onto another tile: a click, a tick on the controller, and the ring kicks. A tile the ring has rested on for a moment
+// is the one letting go takes, whatever the last instant of letting go did.
+let lastTile = '', tileFor = 0, rested = null;
+function tileTicks(dt) {
+  if (!grid) { rested = null; return; }
   const t = grid.tile, key = t.join();
-  if (key === lastTile) return;
+  if (key === lastTile) {
+    if ((tileFor += dt) >= F.rest) rested = grid.color;
+    return;
+  }
   lastTile = key;
+  tileFor = 0;
   sfx.tick(t[0] + t[1]);
   rumble(sources.right && sources.right.source, 0.12, 10);
   kickT = 0;
@@ -331,7 +339,7 @@ function updateLinger(dt, active) {
   if (!active || grid || roll < 1) { stillFor = 0; anchor = null; return; }
   if (!anchor || Math.hypot(...picked.color.map((c, i) => c - anchor[i])) > F.lingerStill) { anchor = picked.color; stillFor = 0; return; }
   stillFor += dt;
-  if (stillFor >= F.linger) openGrid();
+  if (stillFor >= F.linger && performance.now() - closedAt > F.reopen * 1000) openGrid();
 }
 
 /** A point in or on the cube, 0 to 1 each way: the ring goes there, on the face it's nearest. */
@@ -397,7 +405,7 @@ function halfHeight() {
 }
 
 // The right hand's pinch, sliding the ring.
-let pinching = false, holding = false, touching = false, aiming = false;
+let pinching = false, holding = false, touching = false, aiming = false, closedGap = 0;
 const last = new THREE.Vector3(), eased = new THREE.Vector3();
 
 function updateRight(dt) {
@@ -415,16 +423,22 @@ function updateRight(dt) {
     const closed = e.selecting || gap < F.pinchOn;
     const fresh = !pinching && closed;
     pinching = pinching ? e.selecting || gap < F.pinchOff : closed;
-    if (fresh && boxDistance(point) <= F.reach) { holding = true; last.copy(point); eased.copy(point); }
+    if (fresh && boxDistance(point) <= F.reach) { holding = true; last.copy(point); eased.copy(point); closedGap = gap; }
     if (holding && !pinching) holding = false;
     if (holding) {
       eased.lerp(point, 1 - Math.exp(-dt / F.ringEase));
+      // Fingers opening to let go move the point between them: once they part a little from their closest, the ring
+      // stays where it is, so letting go takes the tile it was on and doesn't slide it onto another, or off the tiles.
+      closedGap = Math.min(closedGap, gap);
+      const parting = gap > closedGap + F.letGo;
       // Against where the cube is turning to, so the ring's way doesn't swing while it rolls.
       const turn = palette.getWorldQuaternion(new THREE.Quaternion()).multiply(rollTo).invert();
-      const move = eased.clone().sub(last).applyQuaternion(turn).multiplyScalar(F.drag / L.size);
+      const move = eased.clone().sub(last).applyQuaternion(turn).multiplyScalar(F.drag / (L.size * palette.scale.x));
       last.copy(eased);
-      if (grid) { if (!grid.move([move.x, move.y, move.z])) exitGrid(); }
-      else if (picked.move(move.x, move.y, move.z)) turnTo();
+      if (!parting) {
+        if (grid) { if (!grid.move([move.x, move.y, move.z])) exitGrid(); }
+        else if (picked.move(move.x, move.y, move.z)) turnTo();
+      }
       showRing();
     } else if (!pinching && boxDistance(index) <= F.touch) {
       touching = true;
@@ -471,12 +485,14 @@ const cubeHas = (e) => e === sources.right && (holding || touching || aiming);
 // ---- Where the palette goes --------------------------------------------------------------------------------------
 const head = new THREE.Vector3();
 function placePalette(dt, inXR) {
-  if (!inXR) { palette.position.set(0, 0, 0); palette.quaternion.identity(); return; }
+  if (!inXR) { palette.position.set(0, 0, 0); palette.quaternion.identity(); palette.scale.setScalar(1); return; }
   const xrCamera = renderer.xr.getCamera();
   xrCamera.getWorldPosition(head);
   // It floats over the tray, its lowest corner just above the pane, wherever the tray has been carried.
   if (!tray.opened) tray.open(head, xrCamera.getWorldQuaternion(new THREE.Quaternion()));
-  const at = tray.top.add(v3(0, halfHeight(), 0));
+  // Scaled with the tray (two hands on it), the cube grows or shrinks with it.
+  palette.scale.setScalar(tray.scale);
+  const at = tray.top.add(v3(0, halfHeight() * tray.scale, 0));
   const toward = head.clone().sub(at).setY(0);
   const turn = toward.lengthSq() > 1e-6 ? new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), Math.atan2(toward.x, toward.z)) : palette.quaternion.clone();
   const k = placed ? 1 - Math.exp(-dt / F.paletteEase) : 1;
@@ -614,11 +630,12 @@ renderer.setAnimationLoop(() => {
   }
   const active = mouseDown || holding || touching || aiming;
   if (grid && !active && !holdOpen) { // let go on a tile: that's the color, and a number's color goes in
-    if (inXR && shatter === 1) panel.release(grid.color);
+    const take = rested || grid.color; // the tile it rested on, not wherever letting go nudged it
+    if (inXR && shatter === 1) panel.release(take);
     sfx.close();
-    commitGrid();
+    commitGrid(take);
   }
-  tileTicks();
+  tileTicks(dt);
   animateRing(dt);
   updateLinger(dt, active);
   levitate(dt, active);

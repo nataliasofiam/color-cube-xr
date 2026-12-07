@@ -20,7 +20,9 @@ const GROUPS = [
     ['faceStick', 'Face stickiness', 0, 0.5, 0.01], ['reach', 'Pinch reach (cm)', 0, 10, 0.1, 100], ['touch', 'Touch reach (mm)', 0, 30, 0.5, 1000],
     ['pinchOn', 'Pinch closes at (mm)', 5, 40, 0.5, 1000], ['pinchOff', 'Pinch opens at (mm)', 10, 80, 0.5, 1000]]],
   ['FEEL', 'Breaking into tiles', [['linger', 'Hold still for (s)', 0.02, 2, 0.01], ['lingerStill', 'Still enough', 0.001, 0.08, 0.001],
-    ['shatter', 'Parting time (s)', 0.05, 2, 0.01], ['tileStagger', 'Stagger', 0, 0.9, 0.01]]],
+    ['shatter', 'Parting time (s)', 0.05, 2, 0.01], ['tileStagger', 'Stagger', 0, 0.9, 0.01],
+    ['reopen', 'Wait to reopen after sliding off (s)', 0, 2, 0.05], ['rest', 'Rest on a tile to take it (s)', 0, 0.5, 0.01],
+    ['letGo', 'Fingers parting freezes the ring (mm)', 1, 20, 0.5, 1000]]],
   ['PANEL', 'Coloring in', [['match', 'Color counts as a number within', 0.02, 0.5, 0.005], ['dwell', 'Hold the color for (s)', 0, 2, 0.05],
     ['flood', 'An area fills in (s)', 0.05, 2, 0.05], ['floodStagger', 'Stagger across the areas', 0, 2, 0.05],
     ['press', 'Fingertip presses an arrow within (mm)', 0, 30, 0.5, 1000], ['volume', 'Sound volume', 0, 1, 0.05], ['note', 'Feedback stays on the banner (s)', 0.3, 5, 0.1]]],
@@ -35,7 +37,7 @@ const GROUPS = [
   ['FEEL', 'The tray', [['trayWidth', 'Width (cm)', 6, 40, 0.5, 100], ['trayDepth', 'Depth (cm)', 6, 40, 0.5, 100],
     ['trayAhead', 'Opens ahead of you (cm)', 15, 80, 0.5, 100], ['trayRight', 'To the right (cm)', -40, 40, 0.5, 100],
     ['trayBelow', 'Below eye height (cm)', 0, 70, 0.5, 100], ['trayTilt', 'Tips toward you (°)', -30, 60, 0.5],
-    ['trayHover', 'Cube floats over it (cm)', 0, 15, 0.5, 100], ['paletteEase', 'Follow lag (s)', 0, 0.6, 0.01]]]
+    ['trayHover', 'Cube floats over it (cm)', 0, 15, 0.5, 100], ['trayScaleMin', 'Smallest (two hands)', 0.2, 1, 0.05], ['trayScaleMax', 'Largest (two hands)', 1, 6, 0.1], ['paletteEase', 'Follow lag (s)', 0, 0.6, 0.01]]]
 ];
 
 const CSS = `

@@ -27,8 +27,18 @@ export class FaceGrid {
 
   cell(v) { return Math.min(this.n - 1, Math.max(0, Math.floor(v * this.n))); }
 
-  /** The tile the ring is on, as its place along each of the face's two ways. */
-  get tile() { return this.free.map((i) => this.cell(this.p[i])); }
+  /**
+   * The tile the ring is on, as its place along each of the face's two ways. It's sticky: the ring has to go a fifth
+   * of a tile past the edge before it's on the next one, so a hand's tremor on an edge doesn't flick between two.
+   */
+  get tile() {
+    const n = this.n, pad = 0.2;
+    this.on = this.free.map((i, f) => {
+      const v = this.p[i] * n, was = this.on && this.on[f];
+      return was !== undefined && v >= was - pad && v < was + 1 + pad ? was : this.cell(this.p[i]);
+    });
+    return [...this.on];
+  }
 
   /** Tile (a, b)'s color: the middle of its own little square. */
   colorAt(a, b) {

@@ -1,11 +1,11 @@
 # Color cube
 
-A WebXR color-by-number. An RGB cube, every point on it its own color, floats over a pane of frosted glass in front of you, low and to the right, so no hand has to hold it up; what it picks colors in the drawing in front of you. Pinch the glass, grip it, or point at it and pull the trigger to carry it anywhere (either hand); it turns to face you and stays where you let go. Your right hand picks:
+A WebXR color-by-number. An RGB cube, every point on it its own color, floats over a pane of frosted glass in front of you, low and to the right, so no hand has to hold it up; what it picks colors in the drawing in front of you. Pinch the glass, grip it, or point at it and pull the trigger to carry it anywhere (either hand); it turns to face you and stays where you let go. With both hands on it, move it and scale it, and the cube scales with it. Your right hand picks:
 
 - **Pinch** the cube and slide: the ring follows at a third of your hand's movement, so a calm hand finds a fine color. Past an edge it goes over onto the next face, and the cube rolls to bring that face round.
 - **Touch** it with your index fingertip: the ring goes where you touch.
 - **Controller**: point at the cube and hold the trigger.
-- **Hold still** while picking (a tenth of a second): the rest of the cube falls away behind the ring's face, and the face parts into 3×3 blocks of the colors around yours, a step of 0.15 per channel apart. Keep sliding across them and let go to take one; slide off them and the cube comes back together.
+- **Hold still** while picking (a tenth of a second): the rest of the cube falls away behind the ring's face, and the face parts into 3×3 blocks of the colors around yours, a step of 0.15 per channel apart. Keep sliding across them and let go to take one; slide off them and the cube comes back together. The tiles and a number's color are both a little sticky, so a hand's tremor on an edge doesn't flick between two; and as your fingers part to let go the ring stays put, so letting go takes the tile you were resting on.
 
 The tray is in `tray.js`, its settings in `settings.js` under `FEEL` (`tray…`). Without a headset, drag on the cube with the mouse.
 
@@ -25,7 +25,7 @@ You needn't be exact: a color counts for the nearest number within 0.3 of it (in
 
 Everything answers, in sight, in sound (made on the spot in `sfx.js`, no files) and with a pulse on a controller: the tiles parting and each new tile under the ring; finding a number, with a tone that climbs as you hold it; a number going in (a chord, the banner pops, its legend row lights, the ring bursts in its color, and sparks fly off each area as it floods, each with its own pop); a miss (the banner shakes); a number already done; the arrows; taking and letting go of the drawing or the tray; and confetti and a fanfare when the drawing is done. `PANEL.volume` sets the sound.
 
-It opens at about a third of its full size (`PANEL.openScale`), small enough to take in at a glance. A frosted frame runs round the lot: pinch it, grip it, or point at it and pull the trigger to carry it, and it turns to face you; with two hands, move, turn and scale it. The drawings are in `art.js` (`node art.test.mjs` tests them), the panel in `panel.js` and its glass in `slab.js`, their settings in `settings.js` under `PANEL`.
+It opens at 0.72 of its full size (`PANEL.openScale`), 55 cm ahead. Every piece of text on it meets WCAG AA (4.5:1) even with a white room behind the glass: the slabs' dark wash is 90% opaque, with a rim of frosted glass left showing round each one. A frosted frame runs round the lot: pinch it, grip it, or point at it and pull the trigger to carry it, and it turns to face you; with two hands, move, turn and scale it. The drawings are in `art.js` (`node art.test.mjs` tests them), the panel in `panel.js` and its glass in `slab.js`, their settings in `settings.js` under `PANEL`.
 
 ## Building it
 
