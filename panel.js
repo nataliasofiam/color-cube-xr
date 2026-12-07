@@ -2,8 +2,8 @@
 // on the cube now; down its right, the legend — every number and the color it stands for; at the drawing's bottom
 // corners, arrows for the drawing before and after.
 //
-// Nothing is touched to color it in. Pick a number's color on the cube and hold it there a moment, and every area with
-// that number floods with it. Only the arrows are pressed: with a fingertip, or by pointing and pulling the trigger.
+// Nothing is touched to color it in. Pick a number's color on the cube, hold still till the face parts into tiles, and
+// hold that number's tile a moment: every area with that number floods with it. The whole face only shows the color. Only the arrows are pressed: with a fingertip, or by pointing and pulling the trigger.
 //
 // A frosted frame runs round it all: pinch it, grip it, or point at it and pull the trigger to carry the lot. One hand
 // carries it, turning it to face you; two move, turn and scale it.
@@ -378,8 +378,9 @@ export class Panel {
   /**
    * `inputs`: [{ id, hand, thumb, index, select, squeeze, grip, ray: { origin, direction } }] (hands with joints have
    * thumb and index; a controller has grip). `busy(id)`: the cube has that input. `rgb`: the color the cube has picked.
+   * `onTiles`: the face has parted into tiles; only a tile's color fills a number.
    */
-  update(dt, { head, headQuat, inputs, busy, rgb, pinchOn, pinchOff }) {
+  update(dt, { head, headQuat, inputs, busy, rgb, onTiles, pinchOn, pinchOff }) {
     this.root.visible = true;
     if (!this.opened) this.open(head, headQuat);
     const d = this.drawing;
@@ -453,8 +454,9 @@ export class Panel {
     this.carry(dt, inputs, head);
     this.sheet.scale.setScalar(this.scale);
 
-    // Holding a number's color on the cube: once it has been held long enough, every area with that number takes it.
-    const n = d.numberFor(rgb, P.match);
+    // Holding a number's color on the tiles: once it has been held long enough, every area with that number takes it.
+    // On the whole face it doesn't count: you go down to the tiles to choose.
+    const n = onTiles ? d.numberFor(rgb, P.match) : 0;
     if (n && n === this.dwellOn) this.dwelt += dt;
     else { this.dwellOn = n; this.dwelt = 0; }
     this.dwell = n ? Math.min(1, this.dwelt / P.dwell) : 0;

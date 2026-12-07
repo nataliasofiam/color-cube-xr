@@ -576,7 +576,7 @@ renderer.setAnimationLoop(() => {
     const xrCamera = renderer.xr.getCamera();
     panel.update(dt, {
       head: xrCamera.getWorldPosition(new THREE.Vector3()), headQuat: xrCamera.getWorldQuaternion(new THREE.Quaternion()),
-      inputs: panelInputs(), busy: cubeHas, rgb: grid ? grid.color : picked.color, pinchOn: F.pinchOn, pinchOff: F.pinchOff
+      inputs: panelInputs(), busy: cubeHas, rgb: grid ? grid.color : picked.color, onTiles: !!grid && shatter === 1, pinchOn: F.pinchOn, pinchOff: F.pinchOff
     });
     updateRight(dt);
   } else {
