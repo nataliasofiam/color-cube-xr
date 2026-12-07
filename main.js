@@ -1,6 +1,7 @@
 // The color cube rides above the left hand (palm, or a controller's grip), turned to face you. The right hand picks:
 // pinch on the cube and slide the ring, over an edge onto the next face, and the cube rolls to bring that face round;
 // or touch it with a fingertip, or point a controller and hold the trigger. Without a headset, the mouse does it.
+// In a headset a color-by-number drawing opens in front of you (panel.js), and what the cube picks colors it in.
 // Its look and feel are in settings.js; ?tune edits them live (tune.js).
 import * as THREE from 'three';
 import { XRButton } from 'three/addons/webxr/XRButton.js';
@@ -37,7 +38,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8076, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.5, 1, 0.8); scene.add(sun);
 const camera = new THREE.PerspectiveCamera(L.fov, innerWidth / innerHeight, 0.01, 20);
 
-// The paper to draw on, in front of you in a headset.
+// The color-by-number drawing, in front of you in a headset.
 const panel = new Panel(scene);
 
 // The palette faces you (+Z toward the viewer); the cube inside it turns.
@@ -381,7 +382,7 @@ function updateRight(dt) {
   const e = sources.right;
   if (!e || !e.source) { holding = pinching = false; return; }
   e.rayLine.visible = !e.source.hand;
-  if (panel.uses(e)) { holding = pinching = false; return; } // carrying the paper, or drawing on it
+  if (panel.uses(e)) { holding = pinching = false; return; } // carrying the drawing, or on one of its arrows
 
   if (e.source.hand) {
     const thumb = joint(e, 'thumb-tip'), index = joint(e, 'index-finger-tip');
@@ -425,8 +426,8 @@ function updateRight(dt) {
   else if (grid && e.selecting) exitGrid(); // pointed off the cube
 }
 
-// ---- The paper ------------------------------------------------------------------------------------------------------
-/** Each hand or controller as the paper sees it: fingertips, buttons, grip, and its ray. */
+// ---- The drawing ----------------------------------------------------------------------------------------------------
+/** Each hand or controller as the panel sees it: fingertips, buttons, grip, and its ray. */
 function panelInputs() {
   return [sources.left, sources.right].filter((e) => e && e.source).map((e) => {
     const thumb = e.source.hand ? joint(e, 'thumb-tip') : null, index = e.source.hand ? joint(e, 'index-finger-tip') : null;
@@ -520,6 +521,7 @@ function applyLook() {
   camera.position.set(0, L.height, L.distance);
   camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
+  panel.applySettings();
   document.documentElement.style.setProperty('--bg-inner', L.bgInner);
   document.documentElement.style.setProperty('--bg', L.bgOuter);
   built = { ...L };

@@ -50,21 +50,40 @@ export const FEEL = {
   tileStagger: 0.2        // of that, how far apart the tiles start
 };
 
-// The paper in front of you, and the frosted-glass frame round it that carries it.
+// The color-by-number drawing in front of you, the frosted-glass slabs round it, and the frame that carries the lot.
 export const PANEL = {
-  width: 0.56,            // the paper, as it opens
+  width: 0.56,            // the drawing, as it opens
   height: 0.4,
-  distance: 0.55,         // straight ahead of you
-  below: 0.15,            // under eye height
-  lean: 15,               // degrees it leans back toward you
-  paper: '#f6f2e9',
-  ink: 0.003,             // the line's width
-  penDown: 0.006,         // a fingertip this close to the paper draws
-  penUp: 0.012,           // and lifts off this far from it
-  band: 0.016,            // the frame, across
+  distance: 0.62,         // straight ahead of you
+  below: 0.12,            // under eye height
+  lean: 14,               // degrees it leans back toward you
+  paper: '#f7f3ea',
+  blank: '#dbd6c9',       // an area with no color in it yet — darker than the palest color, so a fill always shows
+  line: '#4b4439',        // the outlines
+  lineWidth: 0.55,        // of the drawing's own 140 units across, so about 2mm on the paper
+  numberInk: '#6f685b',
+  numberSize: 7,          // likewise: the numbers in the areas, about 3cm
+
+  match: 0.19,            // the cube's color this near a number's counts as that number
+  dwell: 0.35,            // and held there this long, every area with that number takes it
+  flood: 0.45,            // one area filling with its color
+  floodStagger: 0.7,      // of that, how far apart the areas of a number start
+
+  bannerHeight: 0.09,     // the slab over the drawing: which number to pick now
+  legendWidth: 0.215,     // the slab down its right: every number and its color
+  gap: 0.016,             // between the drawing and the slabs
+  arrowWidth: 0.085,      // the slabs at the drawing's bottom corners: the drawing before and after
+  arrowHeight: 0.062,
+  arrowInset: 0.012,      // in from the drawing's left and right edges
+  arrowLift: 0.006,       // off the paper, so they read as glass over it
+  press: 0.008,           // a fingertip this close to an arrow presses it
+  release: 0.022,         // and lifts off this far
+
+  band: 0.016,            // the frame round it all, across
   thickness: 0.004,
-  corner: 0.01,           // its outer corners' rounding
-  glass: 0.03,            // how opaque the glass is
+  corner: 0.012,          // the frame's and the slabs' outer corners' rounding
+  glass: 0.03,            // how opaque the frame's glass is
+  slabGlass: 0.05,        // and the slabs'
   showNear: 0.15,         // a hand or controller this close shows the frame
   hideFar: 0.2,           // and nothing within this hides it
   fade: 0.15,             // seconds to fade in or out
@@ -72,6 +91,6 @@ export const PANEL = {
   grabGrip: 0.1,          // a controller's grip this close
   faceEase: 0.1,          // seconds: carried, it turns to face you, most of the way in about a quarter second
   deadZone: 4,            // degrees two hands turn before it does
-  scaleMin: 0.5,          // two hands scale it, of its opening size
-  scaleMax: 2
+  scaleMin: 0.6,          // two hands scale it, of its opening size
+  scaleMax: 1.8
 };
