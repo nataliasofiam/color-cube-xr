@@ -23,16 +23,19 @@ const GROUPS = [
     ['shatter', 'Parting time (s)', 0.05, 2, 0.01], ['tileStagger', 'Stagger', 0, 0.9, 0.01]]],
   ['PANEL', 'Coloring in', [['match', 'Color counts as a number within', 0.02, 0.5, 0.005], ['dwell', 'Hold the color for (s)', 0, 2, 0.05],
     ['flood', 'An area fills in (s)', 0.05, 2, 0.05], ['floodStagger', 'Stagger across the areas', 0, 2, 0.05],
-    ['press', 'Fingertip presses an arrow within (mm)', 0, 30, 0.5, 1000]]],
+    ['press', 'Fingertip presses an arrow within (mm)', 0, 30, 0.5, 1000], ['volume', 'Sound volume', 0, 1, 0.05], ['note', 'Feedback stays on the banner (s)', 0.3, 5, 0.1]]],
   ['PANEL', 'The drawing and its slabs', [['width', 'Drawing width (cm)', 10, 150, 0.5, 100], ['height', 'Drawing height (cm)', 10, 120, 0.5, 100],
-    ['distance', 'Ahead of you (cm)', 20, 150, 0.5, 100], ['below', 'Below eye height (cm)', -30, 60, 0.5, 100], ['lean', 'Leans back (°)', -45, 45, 0.5],
+    ['openScale', 'Opens at, of full size', 0.15, 1.2, 0.01], ['distance', 'Ahead of you (cm)', 20, 150, 0.5, 100], ['below', 'Below eye height (cm)', -30, 60, 0.5, 100], ['lean', 'Leans back (°)', -45, 45, 0.5],
     ['bannerHeight', 'Banner height (cm)', 3, 20, 0.1, 100], ['legendWidth', 'Legend width (cm)', 8, 50, 0.1, 100], ['gap', 'Gap round them (cm)', 0, 8, 0.1, 100],
     ['numberSize', 'Numbers in the areas', 2, 16, 0.1], ['lineWidth', 'Outline width', 0.1, 3, 0.05]]],
-  ['PANEL', 'Glass', [['slabGlass', 'Slab glass opacity', 0, 0.3, 0.005], ['glass', 'Frame glass opacity', 0, 0.3, 0.005],
+  ['PANEL', 'Glass', [['slabGlass', 'Slab glass opacity', 0, 0.6, 0.005], ['glass', 'Frame glass opacity', 0, 0.6, 0.005],
+    ['frost', 'Frost grain', 0, 1, 0.01], ['scrim', 'Wash behind the ink', 0, 0.9, 0.01],
     ['showNear', 'Frame shows within (cm)', 2, 40, 0.5, 100], ['hideFar', 'Frame hides past (cm)', 2, 50, 0.5, 100],
     ['faceEase', 'Turn to face you (s)', 0.02, 1, 0.01], ['deadZone', 'Two-hand turn dead zone (°)', 0, 20, 0.5]]],
-  ['FEEL', 'On the hand or controller', [['abovePalm', 'Off palm (cm)', 0, 25, 0.5, 100], ['controllerTop', 'Controller grip to top (cm)', 0, 15, 0.5, 100],
-    ['aboveController', 'Above controller (cm)', 0, 25, 0.5, 100], ['paletteEase', 'Follow lag (s)', 0, 0.6, 0.01]]]
+  ['FEEL', 'The tray', [['trayWidth', 'Width (cm)', 6, 40, 0.5, 100], ['trayDepth', 'Depth (cm)', 6, 40, 0.5, 100],
+    ['trayAhead', 'Opens ahead of you (cm)', 15, 80, 0.5, 100], ['trayRight', 'To the right (cm)', -40, 40, 0.5, 100],
+    ['trayBelow', 'Below eye height (cm)', 0, 70, 0.5, 100], ['trayTilt', 'Tips toward you (°)', -30, 60, 0.5],
+    ['trayHover', 'Cube floats over it (cm)', 0, 15, 0.5, 100], ['paletteEase', 'Follow lag (s)', 0, 0.6, 0.01]]]
 ];
 
 const CSS = `

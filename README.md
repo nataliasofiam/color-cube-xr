@@ -1,25 +1,31 @@
 # Color cube
 
-A WebXR color-by-number. An RGB cube, every point on it its own color, rides above your left hand; what it picks colors in the drawing in front of you. Your right hand picks:
+A WebXR color-by-number. An RGB cube, every point on it its own color, floats over a pane of frosted glass in front of you, low and to the right, so no hand has to hold it up; what it picks colors in the drawing in front of you. Pinch the glass, grip it, or point at it and pull the trigger to carry it anywhere (either hand); it turns to face you and stays where you let go. Your right hand picks:
 
 - **Pinch** the cube and slide: the ring follows at a third of your hand's movement, so a calm hand finds a fine color. Past an edge it goes over onto the next face, and the cube rolls to bring that face round.
 - **Touch** it with your index fingertip: the ring goes where you touch.
 - **Controller**: point at the cube and hold the trigger.
 - **Hold still** while picking (a tenth of a second): the rest of the cube falls away behind the ring's face, and the face parts into 3×3 blocks of the colors around yours, a step of 0.15 per channel apart. Keep sliding across them and let go to take one; slide off them and the cube comes back together.
 
-Without a left hand (or controller) the cube waits in front of you. Without a headset, drag on it with the mouse.
+The tray is in `tray.js`, its settings in `settings.js` under `FEEL` (`tray…`). Without a headset, drag on the cube with the mouse.
 
 ## The drawing
 
 In a headset a color-by-number drawing opens in front of you, on paper, with frosted-glass slabs round it:
 
-- **Over it**, the number to pick now: its color, its name, and how many areas still want it. Beside that, the color you are holding on the cube, and a bar that runs as you hold it.
+- **Over it**, the number to pick now: its color, its name, and how many areas still want it, and a line that says what to do next. Beside that, the color you are holding on the cube, and a bar: amber to green as you get nearer the number you're after, then white as you hold it.
 - **Down its right**, the legend: every number, the color it stands for, and how much of it is left.
 - **At its bottom corners**, an arrow each way for the drawing before and after. Press one with a fingertip, or point at it and pull the trigger. Each drawing keeps however far you colored it in.
 
-Nothing is touched to color it in. Find a number's color on the cube — the legend says which — and hold still till the face parts into tiles; then hold that number's tile for about a third of a second. Only the tiles count: on the whole face the color shows beside the banner but fills nothing. Then every area with that number floods with it, one after another, and the number fades off them. Any number will do, not only the one the banner asks for; the banner follows whichever you are holding. The colors all sit on the cube's surface, so every one of them can be reached, and no two in a drawing are near enough to be confused.
+Nothing is touched to color it in. Find a number's color on the cube — the legend says which — and hold still till the face parts into tiles; then hold that number's tile for about a third of a second. Only the tiles count: on the whole face the color shows beside the banner but fills nothing. Or just let go on it. Then every area with that number floods with it, one after another, and the number fades off them. Any number will do, not only the one the banner asks for; the banner follows whichever you are holding. The colors all sit on the cube's surface, so every one of them can be reached.
 
-A frosted frame runs round the lot: pinch it, grip it, or point at it and pull the trigger to carry it, and it turns to face you; with two hands, move, turn and scale it. The drawings are in `art.js` (`node art.test.mjs` tests them), the panel in `panel.js` and its glass in `slab.js`, their settings in `settings.js` under `PANEL`.
+You needn't be exact: a color counts for the nearest number within 0.3 of it (in RGB, 0 to 1 a channel), as long as it is clearly nearer that number than any other (`PANEL.match` and `PANEL.margin`). Off every number, the banner says which one you seem to be going for, how near (almost, close, far) and which way to move: lighter or darker, warmer or cooler, more vivid or grayer, greener or pinker. Let go on a miss and it says what was off ("close to 3 — too dark & too cool").
+
+## Feedback
+
+Everything answers, in sight, in sound (made on the spot in `sfx.js`, no files) and with a pulse on a controller: the tiles parting and each new tile under the ring; finding a number, with a tone that climbs as you hold it; a number going in (a chord, the banner pops, its legend row lights, the ring bursts in its color, and sparks fly off each area as it floods, each with its own pop); a miss (the banner shakes); a number already done; the arrows; taking and letting go of the drawing or the tray; and confetti and a fanfare when the drawing is done. `PANEL.volume` sets the sound.
+
+It opens at about a third of its full size (`PANEL.openScale`), small enough to take in at a glance. A frosted frame runs round the lot: pinch it, grip it, or point at it and pull the trigger to carry it, and it turns to face you; with two hands, move, turn and scale it. The drawings are in `art.js` (`node art.test.mjs` tests them), the panel in `panel.js` and its glass in `slab.js`, their settings in `settings.js` under `PANEL`.
 
 ## Building it
 

@@ -2,8 +2,9 @@
 // areas, every area carrying the number of the color it wants.
 //
 // Two rules hold for every drawing, and art.test.mjs keeps them: each of its colors is on the cube's surface, where one
-// channel is 0 or 1, so each of them can actually be picked; and no two of its colors are within twice the matching
-// distance of each other, so picking one can never be read as picking another.
+// channel is 0 or 1, so each of them can actually be picked; and picking any one of them exactly is always read as
+// that one. A pick counts for the nearest number within a generous distance, as long as it is clearly nearer that one
+// than any other (PANEL.margin), so a hand needn't be exact and a color between two numbers is neither.
 import { PANEL as P } from './settings.js';
 
 const COLORS = {
@@ -23,6 +24,41 @@ const COLORS = {
 };
 
 export const hexRgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255);
+export const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+// How a color differs from another, the way a person would say it. Each reading is a number that grows with the
+// quality, and how much of a difference in it is worth mentioning.
+const READINGS = [
+  { of: ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b, step: 0.06, more: 'LIGHTER', less: 'DARKER', tooLow: 'TOO DARK', tooHigh: 'TOO LIGHT' },
+  { of: ([r, , b]) => r - b, step: 0.12, more: 'WARMER', less: 'COOLER', tooLow: 'TOO COOL', tooHigh: 'TOO WARM' },
+  { of: (c) => Math.max(...c) - Math.min(...c), step: 0.12, more: 'MORE VIVID', less: 'GRAYER', tooLow: 'TOO GRAY', tooHigh: 'TOO VIVID' },
+  { of: ([r, g, b]) => g - (r + b) / 2, step: 0.12, more: 'GREENER', less: 'PINKER', tooLow: 'TOO PINK', tooHigh: 'TOO GREEN' }
+];
+
+/**
+ * How `picked` would have to change to become `goal`: { away, how, go, was }. `away` is the distance between them,
+ * `how` a word for it against `match` (ON IT, ALMOST, CLOSE, FAR); `go` up to two ways to move it (LIGHTER, WARMER,
+ * ...) and `was` the same said of the color picked (TOO DARK, TOO COOL, ...), biggest first.
+ */
+export function nudge(picked, goal, match) {
+  const away = apart(picked, goal);
+  const how = away <= match ? 'ON IT' : away <= match * 1.6 ? 'ALMOST' : away <= match * 2.6 ? 'CLOSE' : 'FAR';
+  const ways = READINGS
+    .map((r) => ({ r, d: (r.of(goal) - r.of(picked)) / r.step }))
+    .filter((x) => Math.abs(x.d) >= 1)
+    .sort((x, y) => Math.abs(y.d) - Math.abs(x.d))
+    .slice(0, 2);
+  let go = ways.map((x) => (x.d > 0 ? x.r.more : x.r.less));
+  let was = ways.map((x) => (x.d > 0 ? x.r.tooLow : x.r.tooHigh));
+  if (!go.length && away > match) { // none of those says it: name the cube's own channel that is furthest off
+    const NAMES = ['RED', 'GREEN', 'BLUE'];
+    const i = [0, 1, 2].reduce((k, j) => (Math.abs(goal[j] - picked[j]) > Math.abs(goal[k] - picked[k]) ? j : k), 0);
+    const up = goal[i] > picked[i];
+    go = [`${up ? 'MORE' : 'LESS'} ${NAMES[i]}`];
+    was = [`${up ? 'TOO LITTLE' : 'TOO MUCH'} ${NAMES[i]}`];
+  }
+  return { away, how, go, was };
+}
 const r2 = (v) => Math.round(v * 100) / 100;
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -130,15 +166,25 @@ export class Drawing {
   /** The lowest number with areas still to color: the one to pick now. 0 when the drawing is done. */
   get target() { const c = this.colors.find((c) => this.left(c.n)); return c ? c.n : 0; }
 
-  /** The number whose color is nearest `rgb`, within `match`, and still wanted somewhere; 0 for none. */
-  numberFor(rgb, match) {
-    let best = 0, near = match;
-    for (const c of this.colors) {
-      if (!this.left(c.n)) continue;
-      const d = Math.hypot(rgb[0] - c.rgb[0], rgb[1] - c.rgb[1], rgb[2] - c.rgb[2]);
-      if (d <= near) { near = d; best = c.n; }
-    }
-    return best;
+  /**
+   * The number `rgb` counts as: the one whose color is nearest, if it is within `match`, still wanted somewhere, and
+   * nearer than every other color in the drawing by at least `margin` (so a color between two is neither). 0 for none.
+   */
+  numberFor(rgb, match, margin = P.margin) {
+    const [a, b] = this.nearest(rgb);
+    if (!a || a.away > match || !this.left(a.c.n)) return 0;
+    return !b || b.away - a.away >= margin ? a.c.n : 0;
+  }
+
+  /** Every color in the drawing as { c, away }, nearest `rgb` first. */
+  nearest(rgb) {
+    return this.colors.map((c) => ({ c, away: apart(rgb, c.rgb) })).sort((x, y) => x.away - y.away);
+  }
+
+  /** The number `rgb` was going for: the nearest one still wanted, within `reach`; failing that, the one to pick now. */
+  aimedAt(rgb, reach) {
+    const hit = this.nearest(rgb).find((x) => this.left(x.c.n));
+    return hit && hit.away <= reach ? hit.c.n : this.target;
   }
 
   /** Every area of this number takes its color, one after another. How many of them there were. */

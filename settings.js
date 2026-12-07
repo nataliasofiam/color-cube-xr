@@ -32,10 +32,14 @@ export const LOOK = {
 };
 
 export const FEEL = {
-  abovePalm: 0.03,        // how far off the left palm (out of it) its lowest corner floats
-  controllerTop: 0.05,    // from a left controller's grip to its top, along the handle
-  aboveController: 0.005, // how far above that top its lowest corner rides
-  paletteEase: 0.12,      // it eases after the hand, so tracking doesn't shake it
+  trayWidth: 0.16,        // the frosted pane the cube floats over (tray.js)
+  trayDepth: 0.12,
+  trayAhead: 0.34,        // where it opens: this far ahead of you
+  trayRight: 0.17,        // this far to the right
+  trayBelow: 0.34,        // and this far under eye height
+  trayTilt: 12,           // degrees its far edge tips up toward you
+  trayHover: 0.03,        // how far over it the cube's lowest corner floats
+  paletteEase: 0.06,      // the cube eases after the tray as it's carried
   reach: 0.03,            // a pinch this close to the cube takes the ring
   touch: 0.008,           // a fingertip this close to the cube picks where it touches
   drag: 0.45,             // of the hand's movement, the ring's: a calm hand for a fine color
@@ -52,9 +56,10 @@ export const FEEL = {
 
 // The color-by-number drawing in front of you, the frosted-glass slabs round it, and the frame that carries the lot.
 export const PANEL = {
-  width: 0.56,            // the drawing, as it opens
+  width: 0.56,            // the drawing, at full size
   height: 0.4,
-  distance: 0.62,         // straight ahead of you
+  openScale: 0.36,        // of full size, how big it all opens: small enough to take in at a glance
+  distance: 0.48,         // straight ahead of you
   below: 0.12,            // under eye height
   lean: 14,               // degrees it leans back toward you
   paper: '#f7f3ea',
@@ -64,7 +69,8 @@ export const PANEL = {
   numberInk: '#6f685b',
   numberSize: 7,          // likewise: the numbers in the areas, about 3cm
 
-  match: 0.19,            // the cube's color this near a number's counts as that number
+  match: 0.3,             // the cube's color this near a number's counts as that number
+  margin: 0.08,           // as long as it is at least this much nearer that number than any other
   dwell: 0.35,            // and held there this long, every area with that number takes it
   flood: 0.45,            // one area filling with its color
   floodStagger: 0.7,      // of that, how far apart the areas of a number start
@@ -79,11 +85,13 @@ export const PANEL = {
   press: 0.008,           // a fingertip this close to an arrow presses it
   release: 0.022,         // and lifts off this far
 
-  band: 0.016,            // the frame round it all, across
+  band: 0.01,             // the frame round it all, across (at its real size, whatever the drawing's)
   thickness: 0.004,
   corner: 0.012,          // the frame's and the slabs' outer corners' rounding
-  glass: 0.03,            // how opaque the frame's glass is
-  slabGlass: 0.05,        // and the slabs'
+  glass: 0.16,            // how milky the frame's frosted glass is
+  slabGlass: 0.26,        // and the slabs'
+  frost: 0.5,             // how grainy and clouded the frosting is
+  scrim: 0.42,            // the dark wash behind the slabs' ink, so it reads in a bright room
   showNear: 0.15,         // a hand or controller this close shows the frame
   hideFar: 0.2,           // and nothing within this hides it
   fade: 0.15,             // seconds to fade in or out
@@ -91,6 +99,9 @@ export const PANEL = {
   grabGrip: 0.1,          // a controller's grip this close
   faceEase: 0.1,          // seconds: carried, it turns to face you, most of the way in about a quarter second
   deadZone: 4,            // degrees two hands turn before it does
-  scaleMin: 0.6,          // two hands scale it, of its opening size
-  scaleMax: 1.8
+  scaleMin: 0.2,          // two hands scale it, of its full size
+  scaleMax: 1.2,
+
+  volume: 0.6,            // the sounds, 0 for none
+  note: 1.6               // seconds a "well done" or "not that one" stays on the banner
 };

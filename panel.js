@@ -3,18 +3,72 @@
 // corners, arrows for the drawing before and after.
 //
 // Nothing is touched to color it in. Pick a number's color on the cube, hold still till the face parts into tiles, and
-// hold that number's tile a moment: every area with that number floods with it. The whole face only shows the color. Only the arrows are pressed: with a fingertip, or by pointing and pulling the trigger.
+// hold that number's tile a moment, or let go on it: every area with that number floods with it. The whole face only
+// shows the color. Only the arrows are pressed: with a fingertip, or by pointing and pulling the trigger.
+//
+// Everything answers: the banner says what to do next, and pops when a number goes in or shakes when a color isn't
+// one; the legend's row flashes; sparks fly off each area as it fills, and confetti when the drawing is done; and
+// each of those has its sound, and a pulse on a controller (sfx.js).
 //
 // A frosted frame runs round it all: pinch it, grip it, or point at it and pull the trigger to carry the lot. One hand
-// carries it, turning it to face you; two move, turn and scale it.
+// carries it, turning it to face you; two move, turn and scale it. It opens at PANEL.openScale of its full size.
 import * as THREE from 'three';
 import { PANEL as P } from './settings.js';
 import { Slab, PX, px, roundRect, roundedShape, glassMaterial, INK, inkOn } from './slab.js';
-import { DRAWINGS, Drawing } from './art.js';
+import { DRAWINGS, Drawing, nudge, apart } from './art.js';
+import { sfx, rumble } from './sfx.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = v3(0, 1, 0);
-const ART_PX = 1500;    // the drawing's canvas, pixels to the meter: its lines are broad, and it repaints as areas fill
+const ART_PX = 2800;    // the drawing's canvas, pixels to the meter at full size: it opens at about a third of that
+const TONE = { good: '#a6f0b4', bad: '#ffb0a6', hint: '#f8f4ec', '': 'rgba(248,244,236,0.64)' }; // the banner's top line
+
+/** Bits of colored paper: the sparks off an area as it fills, and the confetti when a drawing is done. */
+class Sparks {
+  constructor(parent, max = 260) {
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthWrite: false, transparent: true }), max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    parent.add(this.mesh);
+    this.max = max;
+    this.bits = [];
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.s = v3(); this.c = new THREE.Color();
+  }
+
+  /** `count` bits from (x, y) on the sheet, in these colors. Sizes and speeds are at the drawing's full size. */
+  burst(x, y, colors, { count = 10, speed = 0.3, size = 0.012, life = 0.8, up = 0.12, gravity = 0.7, spread = 0 } = {}) {
+    for (let k = 0; k < count && this.bits.length < this.max; k++) {
+      const a = Math.random() * Math.PI * 2, s = speed * (0.35 + Math.random() * 0.8);
+      this.bits.push({
+        p: v3(x + (Math.random() - 0.5) * spread, y + (Math.random() - 0.5) * spread * 0.4, 0.004),
+        v: v3(Math.cos(a) * s, Math.sin(a) * s + up, 0.03 + Math.random() * 0.08),
+        r: v3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+        w: v3((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18),
+        age: 0, life: life * (0.6 + Math.random() * 0.7), size: size * (0.6 + Math.random() * 0.8),
+        color: colors[k % colors.length], gravity
+      });
+    }
+  }
+
+  update(dt) {
+    this.bits = this.bits.filter((b) => (b.age += dt) < b.life);
+    this.bits.forEach((b, i) => {
+      b.v.y -= b.gravity * dt;
+      b.v.multiplyScalar(Math.exp(-dt * 1.8));
+      b.p.addScaledVector(b.v, dt);
+      b.r.addScaledVector(b.w, dt);
+      const left = 1 - b.age / b.life, size = b.size * Math.min(1, left * 3, b.age * 30);
+      this.mesh.setMatrixAt(i, this.m.compose(b.p, this.q.setFromEuler(this.e.set(b.r.x, b.r.y, b.r.z)), this.s.set(size, size * 0.62, 1)));
+      this.mesh.setColorAt(i, this.c.set(b.color));
+    });
+    this.mesh.count = this.bits.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+}
 const ART_HZ = 32;      // and no faster than this while they do
 const BP = 0.011;       // the banner's padding
 const YOURS = 0.052;    // and the width of the column on its right that shows the color you hold
@@ -24,7 +78,7 @@ export class Panel {
     this.root = new THREE.Group();     // where it is and which way it faces; never scaled
     this.root.visible = false;
     scene.add(this.root);
-    this.scale = 1;                    // of its opening size
+    this.scale = this.openScale = P.openScale;   // of its full size
     this.opened = false;
 
     this.sheet = new THREE.Group();    // the drawing and its slabs, scaled together
@@ -46,6 +100,7 @@ export class Panel {
     this.sheetMesh = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: this.paperTexture }));
     this.drawMesh = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: this.drawTexture, transparent: true }));
     this.drawMesh.position.z = 0.0004;
+    this.drawMesh.renderOrder = -1; // under every slab, whatever their distances (slab.js)
     this.backMesh = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ color: 0xe4dfd3, side: THREE.BackSide }));
     this.backMesh.position.z = -0.0008;
     this.art.add(this.sheetMesh, this.drawMesh, this.backMesh);
@@ -67,6 +122,7 @@ export class Panel {
     this.frameMaterial = glassMaterial();
     this.frame = new THREE.Mesh(new THREE.BufferGeometry(), this.frameMaterial);
     this.frame.visible = false;
+    this.frame.renderOrder = 1;
     this.root.add(this.frame);
     this.frameScale = 0;
     this.show = 0;
@@ -79,6 +135,20 @@ export class Panel {
     this.dwell = 0;     // of the time it takes
     this.artDirty = false;
     this.artWait = 0;
+
+    // Feedback.
+    this.sparks = new Sparks(this.sheet);
+    this.note = null;       // a passing message on the banner: { n, line, kind, t } (t: seconds left)
+    this.popT = 9;          // seconds since a number went in (the banner pops)
+    this.shakeT = 9;        // since a color that isn't a number (the banner shakes)
+    this.flashN = 0;        // the legend row lit up, and for how much longer
+    this.flashT = 0;
+    this.pops = 0;          // areas that have started flooding since the last number went in
+    this.celebrate = 0;     // counting down to the confetti
+    this.tookHere = false;  // a number went in since the tiles opened (letting go then takes nothing more)
+    this.wasOnTiles = false;
+    this.feel = null;       // the cube's input, for a pulse
+    this.onFill = null;     // called with the color of a number that went in
 
     this.inputs = new Map();  // per input: pinch state, last button states, which arrow it presses
     this.grabs = new Map();   // input -> { kind: 'point' | 'ray', local, dist }
@@ -107,7 +177,8 @@ export class Panel {
     }
 
     this.banner.size(W, BH);
-    this.banner.place(ax, this.TH / 2 - BH / 2);
+    this.bannerAt = [ax, this.TH / 2 - BH / 2];
+    this.banner.place(...this.bannerAt);
     this.yours.position.set(W / 2 - BP - YOURS / 2, BH / 2 - 0.046, 0.0012);
     this.barAt = [W / 2 - BP - YOURS, BH / 2 - 0.069];
     this.bar.position.set(this.barAt[0], this.barAt[1], 0.0012);
@@ -127,6 +198,7 @@ export class Panel {
 
   /** Settings changed (the tuner): everything is laid out and painted again. */
   applySettings() {
+    if (P.openScale !== this.openScale) this.scale = this.openScale = P.openScale;
     this.layout();
     this.rebuildFrame();
     this.paintArt();
@@ -178,17 +250,61 @@ export class Panel {
     this.drawTexture.needsUpdate = true;
   }
 
-  /** The banner shows the number being held, if one is, and otherwise the lowest number still wanted. */
-  syncBanner() {
-    const d = this.drawing, held = this.dwellOn, n = held || d.target;
-    const key = `${this.at}:${n}:${d.left(n)}:${held ? 1 : 0}`;
-    if (key === this.bannerKey) return;
-    this.bannerKey = key;
-    this.paintBanner(n, !!held);
+  /**
+   * What the banner says now, as { n, line, kind }: the number on its badge, the line over the color's name, and
+   * whether that line is good news, bad, a hint, or plain. Holding a number comes first, then a passing message, then
+   * hints from where the cube is: a number's color on the whole face (open the tiles), or near one on the tiles.
+   */
+  status({ onTiles = false, picking = false, rgb = null } = {}) {
+    const d = this.drawing;
+    if (!d.target) return { n: 0, line: 'EVERY AREA HAS ITS COLOR', kind: 'good' };
+    if (this.dwellOn) return { n: this.dwellOn, line: `THAT'S ${this.dwellOn} — KEEP IT THERE`, kind: 'good' };
+    if (this.note) return this.note;
+    if (picking && rgb) {
+      const m = d.numberFor(rgb, P.match);
+      if (m && !onTiles) return { n: m, line: `${m} IS HERE — HOLD STILL FOR THE TILES`, kind: 'hint' };
+      return this.guide(rgb);
+    }
+    return { n: d.target, line: `NOW PICK NUMBER ${d.target} ON THE CUBE`, kind: '' };
   }
 
-  /** The slab over the drawing: that number, and room for the color you hold. */
-  paintBanner(n = this.drawing.target, holding = false) {
+  /** Off every number: which one it seems to be going for, how far off it is, and which way to move. */
+  guide(rgb) {
+    const d = this.drawing, n = d.aimedAt(rgb, P.match * 2.6), nd = nudge(rgb, d.color(n).rgb, P.match);
+    if (nd.how === 'ON IT') { // near enough to a number's color, but nearly as near another: between the two
+      const [a, b] = d.nearest(rgb);
+      return { n, line: `BETWEEN ${a.c.n} AND ${b.c.n} — LEAN TOWARD ONE`, kind: 'hint' };
+    }
+    const lead = nd.how === 'ALMOST' ? `ALMOST ${n}` : nd.how === 'CLOSE' ? `CLOSE TO ${n}` : `FAR FROM ${n}`;
+    return { n, line: `${lead} — GO ${nd.go.join(' & ')}`, kind: 'hint' };
+  }
+
+  /** How near the color is to the number it's going for, 0 (far) to 1 (on it), for the bar under "yours". */
+  nearness(rgb) {
+    const d = this.drawing;
+    if (!d.target) return 0;
+    const n = d.aimedAt(rgb, P.match * 2.6);
+    return Math.max(0, Math.min(1, 1 - (apart(rgb, d.color(n).rgb) - P.match) / (P.match * 2)));
+  }
+
+  /** Repaints the banner when what it says changed. */
+  syncBanner(state) {
+    const d = this.drawing, s = this.status(state);
+    const key = `${this.at}:${s.n}:${s.n ? d.left(s.n) : 0}:${s.line}:${s.kind}`;
+    if (key === this.bannerKey) return;
+    // Hints change as the ring slides: repaint for them a few times a second at most. News goes up at once.
+    const t = performance.now();
+    if (s.kind === 'hint' && t - (this.bannerAtT || 0) < 150) return;
+    this.bannerAtT = t;
+    this.bannerKey = key;
+    this.paintBanner(s);
+  }
+
+  /** A message on the banner for a moment (PANEL.note seconds). */
+  tell(note) { this.note = { ...note, t: P.note }; }
+
+  /** The slab over the drawing: a number, what to do about it, and room for the color you hold. */
+  paintBanner({ n = this.drawing.target, line = '', kind = '' } = {}) {
     const d = this.drawing, W = P.width, BH = P.bannerHeight, c = n ? d.color(n) : null;
     this.banner.paint((ctx) => {
       const u = (m) => m * PX;   // the canvas is exactly W by BH meters across
@@ -207,8 +323,10 @@ export class Panel {
       ctx.textBaseline = 'alphabetic';
       ctx.letterSpacing = `${u(0.0018)}px`;
       ctx.font = `600 ${u(0.0135)}px system-ui, sans-serif`;
-      ctx.fillStyle = INK.dim;
-      ctx.fillText(!c ? 'EVERY AREA HAS ITS COLOR' : holding ? `HOLDING NUMBER ${n} — KEEP IT THERE` : `NOW PICK NUMBER ${n} ON THE CUBE`, x, u(0.031));
+      ctx.fillStyle = TONE[kind] || TONE[''];
+      const room = u(W - BP - YOURS - 0.014) - x, wideLine = ctx.measureText(line).width;
+      if (wideLine > room) ctx.font = `600 ${u(0.0135) * (room / wideLine)}px system-ui, sans-serif`;
+      ctx.fillText(line, x, u(0.031));
       ctx.letterSpacing = '0px';
 
       const title = c ? c.name : 'Done — the arrows bring another';
@@ -220,7 +338,7 @@ export class Panel {
         const k = d.left(n);
         ctx.font = `500 ${u(0.0145)}px system-ui, sans-serif`;
         ctx.fillStyle = INK.faint;
-        ctx.fillText(`${k} area${k === 1 ? '' : 's'}`, x + wide + u(0.013), u(0.067));
+        ctx.fillText(k ? `${k} area${k === 1 ? '' : 's'}` : 'all in ✓', x + wide + u(0.013), u(0.067));
       }
 
       // The column on the right: a bed for the color you hold, and the track its dwell runs along.
@@ -241,7 +359,7 @@ export class Panel {
   }
 
   /** The slab down the right: this drawing's name, then every number, its color, and how much of it is left. */
-  paintLegend() {
+  paintLegend(flash = 0) {
     const d = this.drawing, LW = P.legendWidth, TH = this.TH;
     this.legend.paint((ctx) => {
       const u = (m) => m * PX;
@@ -264,6 +382,14 @@ export class Panel {
       const top = above + (room - pitch * d.colors.length) * 0.35;   // a few colors sit a little below the rule
       d.colors.forEach((c, i) => {
         const y = top + i * pitch, mid = y + sw / 2, left = d.left(c.n);
+        if (c.n === flash) { // the number that just went in, lit up for a moment
+          roundRect(ctx, u(pad * 0.4), u(y - 0.006), u(LW - pad * 0.8), u(sw + 0.012), u(0.01));
+          ctx.fillStyle = 'rgba(166,240,180,0.22)';
+          ctx.fill();
+          ctx.strokeStyle = TONE.good;
+          ctx.lineWidth = u(0.0012);
+          ctx.stroke();
+        }
         roundRect(ctx, u(pad), u(y), u(sw), u(sw), u(0.008));
         ctx.fillStyle = c.hex;
         ctx.fill();
@@ -312,9 +438,71 @@ export class Panel {
     const n = this.drawings.length;
     this.at = (this.at + delta + n) % n;
     this.dwellOn = this.dwelt = this.dwell = 0;
+    this.note = null;
+    this.flashT = 0;
+    sfx.charge(0);
+    sfx.turn(delta);
     this.paintArt();
     this.syncBanner();
     this.paintLegend();
+  }
+
+  // ---- Coloring in -------------------------------------------------------------------------------------------------
+  /** Number `n` goes in: its areas flood, and everything says so. */
+  take(n) {
+    const d = this.drawing;
+    d.fill(n);
+    this.tookHere = true;
+    this.pops = 0;
+    this.dwellOn = this.dwelt = this.dwell = 0;
+    sfx.charge(0);
+    sfx.fill(n);
+    rumble(this.feel, 0.6, 60);
+    this.popT = 0;
+    this.flashN = n; this.flashT = 0.9;
+    this.paintLegend(n);
+    if (d.complete) {
+      this.note = null;
+      sfx.done();
+      this.celebrate = P.flood * 0.8;
+    } else this.tell({ n, line: `NUMBER ${n} IS IN — NICE!`, kind: 'good' });
+    if (this.onFill) this.onFill(d.color(n).rgb);
+  }
+
+  /**
+   * Let go on the tiles with this color. A number's color takes it at once; any other color says so (unless a number
+   * already went in while the tiles were open: letting go then just closes them).
+   */
+  release(rgb) {
+    const d = this.drawing;
+    if (!this.opened || this.tookHere || d.complete) return;
+    const n = d.numberFor(rgb, P.match);
+    if (n) { this.take(n); return; }
+    const [first] = d.nearest(rgb);
+    if (first && first.away <= P.match && !d.left(first.c.n)) {
+      this.tell({ n: first.c.n, line: `${first.c.n} IS ALREADY COLORED IN`, kind: 'bad' });
+      sfx.already();
+      rumble(this.feel, 0.2, 30);
+    } else {
+      // A miss: say which number it seems to have been going for, how far off, and what was wrong with it.
+      const aim = d.aimedAt(rgb, P.match * 2.6), nd = nudge(rgb, d.color(aim).rgb, P.match);
+      const why = nd.how === 'ON IT' || !nd.was.length ? 'TOO NEAR ANOTHER NUMBER' : nd.was.join(' & ');
+      const lead = nd.how === 'FAR' ? `FAR FROM ${aim}` : nd.how === 'CLOSE' ? `CLOSE TO ${aim}` : `SO CLOSE TO ${aim}`;
+      this.tell({ n: aim, line: `${lead} — ${why}`, kind: 'bad' });
+      sfx.wrong();
+      rumble(this.feel, 0.45, 80);
+    }
+    this.shakeT = 0;
+  }
+
+  /** Where an area's number sits, on the sheet (meters at full size), or null for an area without one. */
+  areaPoint(a) {
+    if (!a.at) return null;
+    const d = this.drawing, [bw, bh] = d.box, W = P.width, H = P.height, s = Math.min(W / bw, H / bh);
+    return {
+      x: this.art.position.x - W / 2 + (W - bw * s) / 2 + a.at[0] * s,
+      y: this.art.position.y + H / 2 - (H - bh * s) / 2 - a.at[1] * s
+    };
   }
 
   // ---- Reaching it -------------------------------------------------------------------------------------------------
@@ -378,9 +566,11 @@ export class Panel {
   /**
    * `inputs`: [{ id, hand, thumb, index, select, squeeze, grip, ray: { origin, direction } }] (hands with joints have
    * thumb and index; a controller has grip). `busy(id)`: the cube has that input. `rgb`: the color the cube has picked.
-   * `onTiles`: the face has parted into tiles; only a tile's color fills a number.
+   * `onTiles`: the face has parted into tiles; only a tile's color fills a number. `picking`: the cube is in use.
+   * `feel`: the cube's XR input source, for a pulse.
    */
-  update(dt, { head, headQuat, inputs, busy, rgb, onTiles, pinchOn, pinchOff }) {
+  update(dt, { head, headQuat, inputs, busy, rgb, onTiles, picking, feel, pinchOn, pinchOff }) {
+    this.feel = feel;
     this.root.visible = true;
     if (!this.opened) this.open(head, headQuat);
     const d = this.drawing;
@@ -418,13 +608,13 @@ export class Panel {
         // Pointing: a controller's trigger, or a hand's pinch from further off than the frame shows (close up, a hand
         // takes it by the fingers, not its ray).
         else if (hit && hit.on === 'frame' && (input.hand ? fresh.pinch && reach > P.showNear : fresh.select)) grab = { kind: 'ray', dist: hit.dist };
-        if (grab) { this.grabs.set(id, grab); this.regrip(inputs); }
+        if (grab) { this.grabs.set(id, grab); this.regrip(inputs); sfx.grab(); rumble(input.source, 0.35, 25); }
       }
       // Letting go.
       const g = this.grabs.get(id);
       if (g) {
         const holding = g.kind === 'ray' ? input.select || s.pinching : input.hand ? s.pinching : input.squeeze;
-        if (!holding) { this.grabs.delete(id); this.regrip(inputs); }
+        if (!holding) { this.grabs.delete(id); this.regrip(inputs); sfx.drop(); }
       }
 
       // The arrows: a fingertip on one, or a pointer on one with the trigger or pinch held. A press counts once, so
@@ -445,7 +635,7 @@ export class Panel {
       }
       if (on) {
         pressing.add(on.k);
-        if (!s.press) this.step(on.k === 0 ? -1 : 1);
+        if (!s.press) { sfx.press(); rumble(input.source, 0.5, 30); this.step(on.k === 0 ? -1 : 1); }
       }
       s.press = on;
     }
@@ -456,27 +646,61 @@ export class Panel {
 
     // Holding a number's color on the tiles: once it has been held long enough, every area with that number takes it.
     // On the whole face it doesn't count: you go down to the tiles to choose.
+    if (onTiles && !this.wasOnTiles) this.tookHere = false;
+    this.wasOnTiles = onTiles;
     const n = onTiles ? d.numberFor(rgb, P.match) : 0;
     if (n && n === this.dwellOn) this.dwelt += dt;
-    else { this.dwellOn = n; this.dwelt = 0; }
-    this.dwell = n ? Math.min(1, this.dwelt / P.dwell) : 0;
-    if (n && this.dwelt >= P.dwell) {
-      d.fill(n);
-      this.dwellOn = this.dwelt = this.dwell = 0;
-      this.paintLegend();
+    else {
+      if (n) { sfx.found(n); rumble(feel, 0.25, 20); }
+      this.dwellOn = n; this.dwelt = 0;
     }
-    this.syncBanner();
+    this.dwell = n ? Math.min(1, this.dwelt / P.dwell) : 0;
+    sfx.charge(this.dwell);
+    if (n && this.dwelt >= P.dwell) this.take(n);
+    if (this.note && (this.note.t -= dt) <= 0) this.note = null;
+    this.syncBanner({ onTiles, picking, rgb });
 
-    // The areas flooding with their color, repainted no faster than ART_HZ while they do.
+    // The areas flooding with their color, repainted no faster than ART_HZ while they do. Each one that starts pops,
+    // a little higher than the one before, and throws sparks of its color.
+    const waiting = d.areas.filter((a) => a.done && a.fill === 0);
     if (d.step(dt)) this.artDirty = true;
+    for (const a of waiting) {
+      if (a.fill === 0) continue;
+      sfx.pop(this.pops++);
+      const at = this.areaPoint(a);
+      if (at) this.sparks.burst(at.x, at.y, [d.color(a.n).hex, '#ffffff'], { count: 9 });
+    }
     this.artWait = Math.min(this.artWait + dt, 1);
     if (this.artDirty && this.artWait >= 1 / ART_HZ) { this.paintArt(); this.artWait = 0; this.artDirty = false; }
 
-    // The color you hold, and how far along holding it you are.
+    // The drawing done: confetti of all its colors, once the last areas have started to fill.
+    if (this.celebrate > 0 && (this.celebrate -= dt) <= 0) {
+      const W = P.width, H = P.height, ax = this.art.position.x, ay = this.art.position.y, hexes = d.colors.map((c) => c.hex);
+      for (let k = 0; k < 5; k++) this.sparks.burst(ax - W / 2 + (k + 0.5) * (W / 5), ay + H / 2, hexes, { count: 30, speed: 0.55, up: 0.35, size: 0.016, life: 1.8, gravity: 0.9, spread: W / 5 });
+      rumble(feel, 0.8, 120);
+    }
+    this.sparks.update(dt);
+
+    // The legend's row for a number that just went in stays lit a moment.
+    if (this.flashT > 0 && (this.flashT -= dt) <= 0) this.paintLegend();
+
+    // The banner pops when a number goes in and shakes when a color isn't one.
+    this.popT += dt; this.shakeT += dt;
+    const pop = 1 + 0.07 * Math.exp(-7 * this.popT) * Math.sin(this.popT * 24 + 0.5);
+    const shake = 0.012 * Math.exp(-7 * this.shakeT) * Math.sin(this.shakeT * 55);
+    this.banner.group.scale.setScalar(pop);
+    this.banner.group.position.x = this.bannerAt[0] + shake;
+
+    // The color you hold, swelling as you hold a number's, and how far along holding it you are.
     this.yours.material.color.setRGB(...rgb, THREE.SRGBColorSpace);
-    this.bar.visible = this.dwell > 0.02;
+    this.yours.scale.setScalar(1 + 0.3 * this.dwell + 0.25 * Math.exp(-6 * this.popT));
+    // The bar: how long you've held a number's color, or else, while picking, how near you are to the one you're after.
+    const close = !this.dwell && picking ? this.nearness(rgb) : 0;
+    const fill = this.dwell || close;
+    this.bar.visible = fill > 0.02;
+    this.bar.material.color.set(this.dwell ? 0xf8f4ec : close > 0.8 ? 0xa6f0b4 : 0xffd27a);
     this.bar.position.set(this.barAt[0], this.barAt[1], 0.0012);
-    this.bar.scale.set(YOURS * this.dwell, 0.006, 1);
+    this.bar.scale.set(YOURS * fill, 0.006, 1);
 
     // The frame: shown near, hidden far, held always.
     const held = this.grabs.size > 0;
@@ -546,5 +770,5 @@ export class Panel {
     }
   }
 
-  hide() { this.root.visible = false; }
+  hide() { this.root.visible = false; sfx.charge(0); }
 }

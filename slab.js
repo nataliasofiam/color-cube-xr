@@ -5,7 +5,9 @@ import { PANEL as P } from './settings.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-export const PX = 2800;                       // canvas pixels to the meter: about 30 to a degree, at arm's length
+// Canvas pixels to the meter, at the drawing's full size. It opens at about a third of that (PANEL.openScale), so this
+// is high enough that the text still has about 30 pixels to a degree there.
+export const PX = 6400;
 export const px = (m) => Math.max(1, Math.round(m * PX));
 
 // Light ink on a dark wash: it reads over whatever the glass is in front of, a bright room or a dark one.
@@ -13,7 +15,7 @@ export const INK = {
   text: '#f8f4ec',
   dim: 'rgba(248,244,236,0.64)',
   faint: 'rgba(248,244,236,0.3)',
-  scrim: 'rgba(17,15,13,0.52)',
+  scrim: () => `rgba(17,15,13,${P.scrim})`,
   edge: 'rgba(255,255,255,0.16)'
 };
 
@@ -47,30 +49,38 @@ export function roundedShape(hw, hh, r) {
 }
 
 /**
- * Milky, softly clouded glass, brighter toward its cut edge, with a sheen that drifts across as you move. `uInner` is
- * where its edge band starts and `uBand` how wide that band is, both in the mesh's own space; `uCam` is the head there.
+ * Frosted glass: milky and clouded, with a fine grain like sandblasting, lit a little from above, brighter toward its
+ * cut edge, and with a sheen that drifts across as you move. `uInner` is where its edge band starts and `uBand` how
+ * wide that band is, both in the mesh's own space; `uCam` is the head there. `uFrost` is how grainy and clouded it is.
  */
 export function glassMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uInner: { value: new THREE.Vector2() }, uBand: { value: P.band }, uShow: { value: 0 }, uHeld: { value: 0 }, uGlass: { value: P.glass }, uCam: { value: v3() } },
+    uniforms: {
+      uInner: { value: new THREE.Vector2() }, uBand: { value: P.band }, uShow: { value: 0 }, uHeld: { value: 0 },
+      uGlass: { value: P.glass }, uFrost: { value: P.frost }, uCam: { value: v3() }
+    },
     vertexShader: `varying vec3 vLocal; void main() { vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform vec2 uInner; uniform float uBand, uShow, uHeld, uGlass; uniform vec3 uCam; varying vec3 vLocal;
+      uniform vec2 uInner; uniform float uBand, uShow, uHeld, uGlass, uFrost; uniform vec3 uCam; varying vec3 vLocal;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main() {
-        vec2 a = abs(vLocal.xy);
+        vec2 a = abs(vLocal.xy), p = vLocal.xy;
         float t = clamp(max(a.x - uInner.x, a.y - uInner.y) / uBand, 0.0, 1.0);   // 0 inside, 1 at the outer edge
-        float cloud = 0.6 * noise(vLocal.xy * 400.0) + 0.4 * noise(vLocal.xy * 120.0 + 7.0);
-        float body = uGlass * (1.0 + uHeld * 0.8) * (0.7 + 0.6 * cloud);          // milky, softly clouded
-        float glow = pow(t, 3.0) * 0.05;                                          // brighter toward the cut edge
-        float line = smoothstep(0.9, 0.96, t) * 0.18;                             // the faint white line round it
+        float cloud = 0.5 * noise(p * 90.0) + 0.3 * noise(p * 260.0 + 7.0) + 0.2 * noise(p * 420.0 + 3.0);
+        float grain = hash(floor(p * 900.0)) - 0.5;                              // the sandblasted sparkle
+        float lit = 0.5 + 0.5 * clamp(vLocal.y / (uInner.y + uBand), -1.0, 1.0);   // a little brighter at the top
+        float body = uGlass * (1.0 + uHeld * 0.6) * (1.0 - 0.5 * uFrost + uFrost * cloud) * (0.85 + 0.3 * lit);
+        body += uGlass * uFrost * grain * 0.5;
+        float glow = pow(t, 2.5) * 0.12;                                          // brighter toward the cut edge
+        float line = smoothstep(0.88, 0.95, t) * 0.3;                             // the white line round it
         vec3 v = normalize(uCam - vLocal);
         float u = (vLocal.x + vLocal.y) / (uInner.x + uInner.y + 2.0 * uBand);
-        float sheen = exp(-pow((u - dot(v.xy, vec2(1.2))) * 4.0, 2.0)) * 0.08;     // drifts across as the head moves
-        gl_FragColor = vec4(vec3(0.96, 0.97, 1.0), (body + glow + line + sheen) * uShow);
+        float sheen = exp(-pow((u - dot(v.xy, vec2(1.2))) * 4.0, 2.0)) * 0.1;      // drifts across as the head moves
+        vec3 tint = mix(vec3(0.93, 0.95, 1.0), vec3(1.0), lit * 0.5);
+        gl_FragColor = vec4(tint, clamp(body + glow + line + sheen, 0.0, 0.95) * uShow);
       }`
   });
 }
@@ -79,7 +89,7 @@ export function glassMaterial() {
 export function scrim(ctx, w, h, radius = 0.012) {
   const line = Math.max(1, px(0.0008)), r = px(radius);
   roundRect(ctx, line / 2, line / 2, w - line, h - line, r);
-  ctx.fillStyle = INK.scrim;
+  ctx.fillStyle = INK.scrim();
   ctx.fill();
   ctx.strokeStyle = INK.edge;
   ctx.lineWidth = line;
@@ -96,6 +106,9 @@ export class Slab {
     this.glassOf = glass;
     this.material = glassMaterial();
     this.glass = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+    // Drawn in a fixed order after the paper, glass then its face: sorted by distance instead, the drawing's layer
+    // could be drawn after a slab lying over it (the arrows) and paint it out, as neither writes depth.
+    this.glass.renderOrder = 1;
     this.group.add(this.glass);
 
     this.canvas = document.createElement('canvas');
@@ -105,6 +118,7 @@ export class Slab {
     this.texture.anisotropy = 8;
     this.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthWrite: false }));
     this.face.position.z = 0.0006;
+    this.face.renderOrder = 2;
     this.group.add(this.face);
 
     this.w = this.h = 0;
@@ -147,6 +161,7 @@ export class Slab {
     this.held += ((pressed ? 1 : 0) - this.held) * Math.min(1, dt / P.fade);
     u.uHeld.value = this.held;
     u.uGlass.value = this.glassOf();
+    u.uFrost.value = P.frost;
     u.uCam.value.copy(head).sub(this.group.position);
   }
 }

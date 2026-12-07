@@ -1,4 +1,5 @@
-// The color cube rides above the left hand (palm, or a controller's grip), turned to face you. The right hand picks:
+// The color cube floats over a frosted-glass tray (tray.js), turned to face you; either hand carries the tray by
+// pinching, gripping, or pointing at it, so nothing has to be held up. The right hand picks:
 // pinch on the cube and slide the ring, over an edge onto the next face, and the cube rolls to bring that face round;
 // or touch it with a fingertip, or point a controller and hold the trigger. Without a headset, the mouse does it.
 // In a headset a color-by-number drawing opens in front of you (panel.js), and what the cube picks colors it in.
@@ -11,6 +12,8 @@ import { ColorCube, faceAt, clamp01 } from './cube.js';
 import { FaceGrid } from './grid.js';
 import { LOOK, FEEL, PANEL } from './settings.js';
 import { Panel } from './panel.js';
+import { Tray } from './tray.js';
+import { sfx, rumble, wake } from './sfx.js';
 
 const L = LOOK, F = FEEL;
 const START = [1, 0.2, 0.15]; // on the red face
@@ -38,8 +41,9 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8076, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.5, 1, 0.8); scene.add(sun);
 const camera = new THREE.PerspectiveCamera(L.fov, innerWidth / innerHeight, 0.01, 20);
 
-// The color-by-number drawing, in front of you in a headset.
+// The color-by-number drawing, in front of you in a headset, and the glass tray the cube floats over.
 const panel = new Panel(scene);
+const tray = new Tray(scene);
 
 // The palette faces you (+Z toward the viewer); the cube inside it turns.
 const palette = new THREE.Group();
@@ -57,6 +61,11 @@ const edges = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineB
 cube.add(edges);
 const ring = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true }));
 cube.add(ring);
+// A number going in: a ring of its color bursts out from under the ring.
+const burst = new THREE.Mesh(ring.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+burst.visible = false;
+cube.add(burst);
+let burstT = 9, kickT = 9; // seconds since a burst, and since the ring went onto another tile
 
 // ---- The cube's turn ---------------------------------------------------------------------------------------------
 // It stands with an edge toward you, tipped back so its top shows too. The ring's face turns to the right-hand side
@@ -226,6 +235,9 @@ function openGrid() {
   tiles.count = n * n;
   shatterTo = 1;
   updateTiles(0);
+  lastTile = grid.tile.join();
+  sfx.open();
+  rumble(sources.right && sources.right.source, 0.3, 30);
 }
 
 /** Off the tiles, or let go: the tiles close up into the face, the cube grows back, and the ring is on this color. */
@@ -239,7 +251,37 @@ function closeGrid(color) {
   showRing();
 }
 const commitGrid = () => closeGrid(grid.color);
-const exitGrid = () => closeGrid(grid.actual());
+const exitGrid = () => { sfx.close(); closeGrid(grid.actual()); };
+
+// Onto another tile: a click, a tick on the controller, and the ring kicks.
+let lastTile = '';
+function tileTicks() {
+  if (!grid) return;
+  const t = grid.tile, key = t.join();
+  if (key === lastTile) return;
+  lastTile = key;
+  sfx.tick(t[0] + t[1]);
+  rumble(sources.right && sources.right.source, 0.12, 10);
+  kickT = 0;
+}
+
+/** The ring: it swells as a number's color is held, kicks on a new tile, and bursts when a number goes in. */
+function animateRing(dt) {
+  kickT += dt; burstT += dt;
+  ring.scale.setScalar((1 + 0.6 * panel.dwell) * (1 + 0.35 * Math.exp(-12 * kickT)));
+  const b = Math.min(1, burstT / 0.5);
+  burst.visible = b < 1;
+  if (burst.visible) {
+    burst.position.copy(ring.position);
+    burst.quaternion.copy(ring.quaternion);
+    burst.scale.setScalar(1 + 3.5 * (1 - (1 - b) ** 3));
+    burst.material.opacity = 1 - b;
+  }
+}
+panel.onFill = (rgb) => {
+  burst.material.color.setRGB(...rgb, THREE.SRGBColorSpace);
+  burstT = 0;
+};
 
 const tileMatrix = new THREE.Matrix4(), tilePos = new THREE.Vector3(), tileScale = new THREE.Vector3(), tileTurn = new THREE.Quaternion(), tileTip = new THREE.Quaternion();
 function updateTiles(dt) {
@@ -348,26 +390,7 @@ for (let i = 0; i < 2; i++) {
 
 const joint = (entry, name) => { const j = entry.hand.joints[name]; return j && j.visible !== false ? j.getWorldPosition(new THREE.Vector3()) : null; };
 
-/** Where the cube rests on the left hand, or null: on the palm (between wrist and middle knuckle), or on the top of
- * the left controller (along its handle from the grip, toward the thumb, which is the grip space's -Z). */
-function leftRest() {
-  const e = sources.left;
-  if (!e || !e.source) return null;
-  if (e.source.hand) {
-    const wrist = joint(e, 'wrist'), knuckle = joint(e, 'middle-finger-phalanx-proximal');
-    const index = joint(e, 'index-finger-phalanx-proximal'), pinky = joint(e, 'pinky-finger-phalanx-proximal');
-    if (!wrist || !knuckle || !index || !pinky) return null;
-    // Out of the palm, for the left hand: (pinky - wrist) x (index - wrist). Palm up, index on the left, that's up.
-    const out = pinky.clone().sub(wrist).cross(index.clone().sub(wrist)).normalize();
-    return { at: wrist.lerp(knuckle, 0.5), gap: F.abovePalm, up: out };
-  }
-  // A hand the browser gives only as a pointer (no joints: hand tracking wasn't granted) has no grip: its ray starts at it.
-  if (!e.grip.visible) return e.controller.visible ? { at: e.controller.getWorldPosition(new THREE.Vector3()), gap: F.abovePalm } : null;
-  const top = v3(0, 0, -F.controllerTop).applyQuaternion(e.grip.getWorldQuaternion(new THREE.Quaternion()));
-  return { at: e.grip.getWorldPosition(new THREE.Vector3()).add(top), gap: F.aboveController };
-}
-
-/** Half the cube's height as it stands, so its lowest corner can rest on the hand. */
+/** Half the cube's height as it stands, so its lowest corner can float just over the tray. */
 function halfHeight() {
   const m = new THREE.Matrix4().makeRotationFromQuaternion(rollTo).elements; // column-major: row y is 1, 5, 9
   return (L.size / 2) * (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9]));
@@ -382,7 +405,7 @@ function updateRight(dt) {
   const e = sources.right;
   if (!e || !e.source) { holding = pinching = false; return; }
   e.rayLine.visible = !e.source.hand;
-  if (panel.uses(e)) { holding = pinching = false; return; } // carrying the drawing, or on one of its arrows
+  if (panel.uses(e) || tray.uses(e)) { holding = pinching = false; return; } // carrying the drawing or the tray, or on an arrow
 
   if (e.source.hand) {
     const thumb = joint(e, 'thumb-tip'), index = joint(e, 'index-finger-tip');
@@ -436,7 +459,7 @@ function panelInputs() {
       direction: v3(0, 0, -1).applyQuaternion(e.controller.getWorldQuaternion(new THREE.Quaternion()))
     } : null;
     return {
-      id: e, hand: !!(thumb && index), thumb, index, ray,
+      id: e, source: e.source, hand: !!(thumb && index), thumb, index, ray,
       select: e.selecting, squeeze: !!e.squeezing,
       grip: !e.source.hand && e.grip.visible ? e.grip.getWorldPosition(new THREE.Vector3()) : null
     };
@@ -451,13 +474,9 @@ function placePalette(dt, inXR) {
   if (!inXR) { palette.position.set(0, 0, 0); palette.quaternion.identity(); return; }
   const xrCamera = renderer.xr.getCamera();
   xrCamera.getWorldPosition(head);
-  const rest = leftRest();
-  let at = null;
-  if (rest) at = rest.at.addScaledVector(rest.up || v3(0, 1, 0), halfHeight() + rest.gap); // its lowest corner that far off the palm or controller
-  else { // No left hand: it waits in front of you.
-    const forward = v3(0, 0, -1).applyQuaternion(xrCamera.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
-    at = head.clone().addScaledVector(forward, 0.4).add(v3(0, -0.15, 0));
-  }
+  // It floats over the tray, its lowest corner just above the pane, wherever the tray has been carried.
+  if (!tray.opened) tray.open(head, xrCamera.getWorldQuaternion(new THREE.Quaternion()));
+  const at = tray.top.add(v3(0, halfHeight(), 0));
   const toward = head.clone().sub(at).setY(0);
   const turn = toward.lengthSq() > 1e-6 ? new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), Math.atan2(toward.x, toward.z)) : palette.quaternion.clone();
   const k = placed ? 1 - Math.exp(-dt / F.paletteEase) : 1;
@@ -511,7 +530,7 @@ function applyLook() {
   edges.visible = L.edgeOpacity > 0 && !shown;
   if (changed('ringRadius', 'ringWidth')) {
     ring.geometry.dispose();
-    ring.geometry = new THREE.RingGeometry(Math.max(0, L.ringRadius - L.ringWidth / 2), L.ringRadius + L.ringWidth / 2, 48);
+    ring.geometry = burst.geometry = new THREE.RingGeometry(Math.max(0, L.ringRadius - L.ringWidth / 2), L.ringRadius + L.ringWidth / 2, 48);
   }
   ring.material.color.set(L.ringColor);
   ring.material.opacity = L.ringOpacity;
@@ -522,6 +541,7 @@ function applyLook() {
   camera.lookAt(0, 0, 0);
   camera.updateProjectionMatrix();
   panel.applySettings();
+  tray.applySettings();
   document.documentElement.style.setProperty('--bg-inner', L.bgInner);
   document.documentElement.style.setProperty('--bg', L.bgOuter);
   built = { ...L };
@@ -544,10 +564,12 @@ applyLook();
 // ---- Session, loop -------------------------------------------------------------------------------------------------
 const button = XRButton.createButton(renderer, { optionalFeatures: ['hand-tracking', 'local-floor'] });
 document.querySelector('.xr').append(button);
+// Sound may only start from a click or a key: the first one (the XR button's included) wakes it.
+for (const ev of ['pointerdown', 'keydown', 'click']) addEventListener(ev, wake, { capture: true });
 
 renderer.xr.addEventListener('sessionstart', () => {
   placed = false;
-  panel.opened = false; // it opens in front of you each time
+  panel.opened = tray.opened = false; // they open in front of you each time
   document.body.classList.add('in-xr');
   const session = renderer.xr.getSession();
   if (!(session.enabledFeatures || []).includes('hand-tracking')) console.warn('Hand tracking was not granted: hands work only as pointers.');
@@ -573,18 +595,31 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), inXR = renderer.xr.isPresenting;
   placePalette(dt, inXR);
   if (inXR) {
-    const xrCamera = renderer.xr.getCamera();
+    const xrCamera = renderer.xr.getCamera(), eye = xrCamera.getWorldPosition(new THREE.Vector3()), inputs = panelInputs();
     panel.update(dt, {
-      head: xrCamera.getWorldPosition(new THREE.Vector3()), headQuat: xrCamera.getWorldQuaternion(new THREE.Quaternion()),
-      inputs: panelInputs(), busy: cubeHas, rgb: grid ? grid.color : picked.color, onTiles: !!grid && shatter === 1, pinchOn: F.pinchOn, pinchOff: F.pinchOff
+      head: eye, headQuat: xrCamera.getWorldQuaternion(new THREE.Quaternion()),
+      inputs, busy: (e) => cubeHas(e) || tray.uses(e), rgb: grid ? grid.color : picked.color, onTiles: !!grid && shatter === 1,
+      picking: holding || touching || aiming, feel: sources.right && sources.right.source, pinchOn: F.pinchOn, pinchOff: F.pinchOff
+    });
+    tray.update(dt, {
+      head: eye, inputs, busy: (e) => cubeHas(e) || panel.uses(e),
+      onCube: (p) => boxDistance(p) <= F.reach, rayOnCube: (r) => !!hit(r.origin, r.direction),
+      pinchOn: F.pinchOn, pinchOff: F.pinchOff
     });
     updateRight(dt);
   } else {
     holding = touching = aiming = false;
     panel.hide();
+    tray.hide();
   }
   const active = mouseDown || holding || touching || aiming;
-  if (grid && !active && !holdOpen) commitGrid(); // let go on a tile: that's the color
+  if (grid && !active && !holdOpen) { // let go on a tile: that's the color, and a number's color goes in
+    if (inXR && shatter === 1) panel.release(grid.color);
+    sfx.close();
+    commitGrid();
+  }
+  tileTicks();
+  animateRing(dt);
   updateLinger(dt, active);
   levitate(dt, active);
   updateTiles(dt);
