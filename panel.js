@@ -355,6 +355,8 @@ export class Panel {
       ctx.fillStyle = INK.faint;
       ctx.fillText('COLOR BY NUMBER', u(pad), u(0.028));
       setType(ctx, 'heading', PX);
+      const wideName = ctx.measureText(d.name).width, roomName = u(LW - 2 * pad);
+      if (wideName > roomName) setType(ctx, 'heading', PX, roomName / wideName); // a long name, shrunk to fit
       ctx.fillStyle = INK.text;
       ctx.fillText(d.name, u(pad), u(0.058));
       // A masterpiece credits the painting it's after, on a line of its own, shrunk to fit if it must.

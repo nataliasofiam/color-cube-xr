@@ -11,7 +11,16 @@ The tray is in `tray.js`, its settings in `settings.js` under `FEEL` (`tray…`)
 
 ## The drawing
 
-In a headset a color-by-number drawing opens in front of you, on a pane of clear glass (only its lines, its numbers and the colors you fill in are solid; light lines edged in a dark halo, so they read over any room), with frosted-glass slabs round it. There are eight: three simple ones, then a series of masterpieces, each busier than the last: *The Great Wave* (after Hokusai), *The Scream* (after Munch), *Sunflowers* and *The Starry Night* (after Van Gogh), and a Gothic *Rose Window*. They are our own drawings after paintings in the public domain, and the legend credits each one.
+In a headset a color-by-number drawing opens in front of you, on a pane of clear glass (only its lines, its numbers and the colors you fill in are solid; light lines edged in a dark halo, so they read over any room), with frosted-glass slabs round it. There are seven: three simple ones drawn by hand, then four masterpieces, each with more areas than the last: *Girl with a Pearl Earring* (after Vermeer), *The Great Wave* (after Hokusai), *Sunflowers* and *The Starry Night* (after Van Gogh). The legend credits each one.
+
+The masterpieces are generated from public-domain scans of the paintings on Wikimedia Commons, into `paintings.js`. Each painting's colors come down to a few the cube can show, far enough apart that close is good enough. Its patches are merged until every area can hold a number that's readable, and traced into smooth outlines. To make them again, or add one:
+
+```
+python -I tools/prepare-paintings.py <folder of the scans as <key>.jpg> <raw folder>   # Pillow
+node tools/paint-by-number.mjs <raw folder>                                          # writes paintings.js
+```
+
+The paintings, their names, credits and how many colors and areas to aim for are listed at the top of `tools/paint-by-number.mjs`. The scans used were the 960 px versions of `1665_Girl_with_a_Pearl_Earring.jpg`, `Tsunami_by_hokusai_19th_century.jpg`, `Vincent_Willem_van_Gogh_127.jpg` and `VanGogh-starry_night_ballance1.jpg`; the scans aren't kept in the repo.
 
 - **Over it**, the number to pick now: its color, its name, and how many areas still want it, and a line that says what to do next. Beside that, the color you are holding on the cube, and a bar: amber to green as you get nearer the number you're after, then white as you hold it.
 - **Down its right**, the legend: every number, the color it stands for, and how much of it is left.

@@ -681,6 +681,7 @@ if (new URLSearchParams(location.search).has('debug')) {
   window.cubeDebug = {
     hold(rgb) { pickAt(rgb.map(clamp01)); mouseDown = true; },
     release() { mouseDown = false; },
+    next() { panel.step(1); },
     trace: null,
     state: () => ({ frames, rgb: (grid ? grid.color : picked.color).map((v) => +v.toFixed(3)), num: panel.drawing.numberFor(grid ? grid.color : picked.color, PANEL.match), near: panel.drawing.nearest(grid ? grid.color : picked.color).slice(0, 2).map((x) => [x.c.n, +x.away.toFixed(3)]), mouseDown, idleFor: +idleFor.toFixed(2), grid: !!grid, shatter, dwellOn: panel.dwellOn, dwell: panel.dwell, lock: lock.visible, lockShow, at: panel.at, left: panel.drawing.colors.map((c) => panel.drawing.left(c.n)) })
   };
