@@ -67,16 +67,16 @@ export const PANEL = {
   distance: 0.55,         // straight ahead of you
   below: 0.12,            // under eye height
   lean: 14,               // degrees it leans back toward you
-  paper: '#f7f3ea',
-  blank: '#dbd6c9',       // an area with no color in it yet — darker than the palest color, so a fill always shows
-  line: '#4b4439',        // the outlines
-  lineWidth: 0.55,        // of the drawing's own 140 units across, so about 2mm on the paper
-  numberInk: '#5c564b',   // 5:1 on a blank area, 6.6:1 on the paper (WCAG AA)
-  numberSize: 7,          // likewise: the numbers in the areas, about 3cm
+  artGlass: 0.06,         // the clear glass the drawing lies on: only its lines and colors are solid
+  line: '#f8f4ec',        // the outlines, light
+  lineHalo: 'rgba(17,15,13,0.7)', // and a dark edge round them and the numbers, so they read on any background
+  lineWidth: 0.55,        // of the drawing's own 140 units across, so about 2mm at full size
+  numberInk: '#f8f4ec',   // light, on that dark edge
+  numberSize: 7,          // likewise: the numbers in the areas, about 3cm at full size
 
   match: 0.3,             // the cube's color this near a number's counts as that number
   margin: 0.08,           // as long as it is at least this much nearer that number than any other
-  dwell: 0.35,            // and held there this long, every area with that number takes it
+  dwell: 0.7,             // and held there this long (the circle round the ring fills), every area with that number takes it
   flood: 0.45,            // one area filling with its color
   floodStagger: 0.7,      // of that, how far apart the areas of a number start
 
@@ -86,7 +86,7 @@ export const PANEL = {
   arrowWidth: 0.085,      // the slabs at the drawing's bottom corners: the drawing before and after
   arrowHeight: 0.062,
   arrowInset: 0.012,      // in from the drawing's left and right edges
-  arrowLift: 0.006,       // off the paper, so they read as glass over it
+  arrowLift: 0.006,       // off the drawing's glass, so they read as a pane over it
   press: 0.008,           // a fingertip this close to an arrow presses it
   release: 0.022,         // and lifts off this far
 

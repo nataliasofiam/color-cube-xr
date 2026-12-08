@@ -1,4 +1,4 @@
-// The tray: a pane of frosted glass the cube floats over, so no hand has to hold it up. It opens in front of you, low
+// The tray: a pane of clear frosted glass the cube floats over, seen only when a hand or a pointer comes near it, so no hand has to hold it up. It opens in front of you, low
 // and to the right, where the hand that picks can reach the cube without holding anything up. Pinch it, grip it, or
 // point at it and pull the trigger to carry it anywhere; it turns to face you as it goes, and stays where it's let go.
 // Either hand can carry it; with both, move it and scale it, and the cube scales with it. A pinch on the cube itself
@@ -18,7 +18,9 @@ export class Tray {
     scene.add(this.root);
     this.tip = new THREE.Group();    // tipped toward you
     this.root.add(this.tip);
-    this.slab = new Slab(this.tip, { corner: 0.016, glass: () => P.slabGlass });
+    // Clear frosted glass, no dark wash: it fades in only when a hand or a pointer comes near (`show`).
+    this.slab = new Slab(this.tip, { corner: 0.016, glass: () => P.glass, wash: false });
+    this.show = 0;
     this.slab.group.rotation.x = -Math.PI / 2; // its face up; the canvas's bottom edge is the edge nearest you
     this.opened = false;
     this.inputs = new Map();         // per input: pinch and button states
@@ -167,8 +169,10 @@ export class Tray {
     }
     this.root.scale.setScalar(this.scale);
 
-    this.slab.update(dt, this.grabs.size > 0 || this.hover, this.tip.worldToLocal(head.clone()));
+    const near = this.grabs.size > 0 || this.hover;
+    this.show = THREE.MathUtils.clamp(this.show + (near ? 1 : -1) * (dt / P.fade), 0, 1);
+    this.slab.update(dt, near, this.tip.worldToLocal(head.clone()), this.show);
   }
 
-  hide() { this.root.visible = false; this.grabs.clear(); this.pair = null; }
+  hide() { this.root.visible = false; this.grabs.clear(); this.pair = null; this.show = 0; }
 }

@@ -13,6 +13,7 @@ import { FaceGrid } from './grid.js';
 import { LOOK, FEEL, PANEL } from './settings.js';
 import { Panel } from './panel.js';
 import { Tray } from './tray.js';
+import { fontsReady } from './type.js';
 import { sfx, rumble, wake } from './sfx.js';
 
 const L = LOOK, F = FEEL;
@@ -66,6 +67,28 @@ const burst = new THREE.Mesh(ring.geometry, new THREE.MeshBasicMaterial({ side: 
 burst.visible = false;
 cube.add(burst);
 let burstT = 9, kickT = 9; // seconds since a burst, and since the ring went onto another tile
+
+// On a number's color, a circle round the ring fills as you hold it: when it closes, the number is locked in. A faint
+// track shows the whole circle; the arc runs clockwise from the top, brightening to the number's own color.
+const lockMaterial = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { uProgress: { value: 0 }, uShow: { value: 0 }, uColor: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform float uProgress, uShow; uniform vec3 uColor; varying vec2 vP;
+    void main() {
+      float a = atan(vP.x, vP.y);                          // 0 at the top, growing clockwise
+      float t = (a < 0.0 ? a + 6.2831853 : a) / 6.2831853;
+      float on = step(t, uProgress);
+      vec3 c = mix(vec3(1.0), uColor, smoothstep(0.0, 1.0, uProgress));
+      gl_FragColor = vec4(mix(vec3(0.08), c, on), mix(0.35, 1.0, on) * uShow);
+      #include <colorspace_fragment>
+    }`
+});
+const lock = new THREE.Mesh(new THREE.BufferGeometry(), lockMaterial);
+lock.renderOrder = 4;
+cube.add(lock);
+let lockShow = 0;
 
 // ---- The cube's turn ---------------------------------------------------------------------------------------------
 // It stands with an edge toward you, tipped back so its top shows too. The ring's face turns to the right-hand side
@@ -276,7 +299,21 @@ function tileTicks(dt) {
 /** The ring: it swells as a number's color is held, kicks on a new tile, and bursts when a number goes in. */
 function animateRing(dt) {
   kickT += dt; burstT += dt;
-  ring.scale.setScalar((1 + 0.6 * panel.dwell) * (1 + 0.35 * Math.exp(-12 * kickT)));
+  ring.scale.setScalar((1 + 0.15 * panel.dwell) * (1 + 0.35 * Math.exp(-12 * kickT)));
+  // The lock-in circle: in while a number's color is held, out as soon as it isn't (or once it has gone in).
+  const holdingNumber = panel.dwellOn > 0 && renderer.xr.isPresenting;
+  lockShow += ((holdingNumber ? 1 : 0) - lockShow) * Math.min(1, dt / 0.08);
+  lock.visible = lockShow > 0.01;
+  if (lock.visible) {
+    lock.position.copy(ring.position);
+    lock.quaternion.copy(ring.quaternion);
+    lock.scale.setScalar(0.85 + 0.15 * lockShow);
+    lockMaterial.uniforms.uShow.value = lockShow;
+    if (holdingNumber) {
+      lockMaterial.uniforms.uProgress.value = panel.dwell;
+      lockMaterial.uniforms.uColor.value.setRGB(...panel.drawing.color(panel.dwellOn).rgb, THREE.SRGBColorSpace);
+    }
+  }
   const b = Math.min(1, burstT / 0.5);
   burst.visible = b < 1;
   if (burst.visible) {
@@ -547,6 +584,8 @@ function applyLook() {
   if (changed('ringRadius', 'ringWidth')) {
     ring.geometry.dispose();
     ring.geometry = burst.geometry = new THREE.RingGeometry(Math.max(0, L.ringRadius - L.ringWidth / 2), L.ringRadius + L.ringWidth / 2, 48);
+    lock.geometry.dispose();
+    lock.geometry = new THREE.RingGeometry(L.ringRadius * 1.75, L.ringRadius * 1.75 + L.ringWidth * 1.6, 64);
   }
   ring.material.color.set(L.ringColor);
   ring.material.opacity = L.ringOpacity;
@@ -576,6 +615,8 @@ if (new URLSearchParams(location.search).has('tune')) {
   import('./tune.js').then(({ openTuner }) => openTuner({ sets: { LOOK: [LOOK, DEFAULTS.LOOK], FEEL: [FEEL, DEFAULTS.FEEL], PANEL: [PANEL, DEFAULTS.PANEL] }, apply: applyLook, holdTiles }));
 }
 applyLook();
+// The panel paints its text on canvases, which can only use Inter once it has loaded: paint it again then.
+fontsReady().then(() => panel.applySettings());
 
 // ---- Session, loop -------------------------------------------------------------------------------------------------
 const button = XRButton.createButton(renderer, { optionalFeatures: ['hand-tracking', 'local-floor'] });

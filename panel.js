@@ -17,6 +17,7 @@ import { PANEL as P } from './settings.js';
 import { Slab, PX, px, roundRect, roundedShape, glassMaterial, INK, inkOn } from './slab.js';
 import { DRAWINGS, Drawing, nudge, apart } from './art.js';
 import { sfx, rumble } from './sfx.js';
+import { setType } from './type.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = v3(0, 1, 0);
@@ -85,26 +86,21 @@ export class Panel {
     this.sheet = new THREE.Group();    // the drawing and its slabs, scaled together
     this.root.add(this.sheet);
 
-    // The paper, its grain painted once, with the drawing on a layer over it.
-    this.paper = document.createElement('canvas');
-    this.paperCtx = this.paper.getContext('2d');
-    this.paperTexture = new THREE.CanvasTexture(this.paper);
-    this.paperTexture.colorSpace = THREE.SRGBColorSpace;
+    // The drawing lies on a pane of clear glass: only its lines, its numbers and the colors filled in are solid. The
+    // glass is drawn first of the see-through things, the drawing next, and every slab after both (slab.js), so a
+    // slab lying over the drawing (the arrows) is never painted out by it.
     this.draw = document.createElement('canvas');
     this.drawCtx = this.draw.getContext('2d');
     this.drawTexture = new THREE.CanvasTexture(this.draw);
     this.drawTexture.colorSpace = THREE.SRGBColorSpace;
-    for (const t of [this.paperTexture, this.drawTexture]) t.anisotropy = 8;
+    this.drawTexture.anisotropy = 8;
     this.art = new THREE.Group();
     this.sheet.add(this.art);
-    const plane = () => new THREE.PlaneGeometry(1, 1);
-    this.sheetMesh = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: this.paperTexture }));
-    this.drawMesh = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: this.drawTexture, transparent: true }));
-    this.drawMesh.position.z = 0.0004;
-    this.drawMesh.renderOrder = -1; // under every slab, whatever their distances (slab.js)
-    this.backMesh = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ color: 0xe4dfd3, side: THREE.BackSide }));
-    this.backMesh.position.z = -0.0008;
-    this.art.add(this.sheetMesh, this.drawMesh, this.backMesh);
+    this.pane = new Slab(this.art, { wash: false, glass: () => P.artGlass, order: -2 });
+    this.drawMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.drawTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.drawMesh.position.z = 0.0012;
+    this.drawMesh.renderOrder = 0;
+    this.art.add(this.drawMesh);
 
     // The slabs: the banner over the drawing, the legend down its right, an arrow at each bottom corner.
     this.banner = new Slab(this.sheet);
@@ -169,13 +165,10 @@ export class Panel {
     const ax = -this.TW / 2 + W / 2, ay = -this.TH / 2 + H / 2;
 
     this.art.position.set(ax, ay, 0);
-    for (const m of [this.sheetMesh, this.drawMesh, this.backMesh]) m.scale.set(W, H, 1);
+    this.drawMesh.scale.set(W, H, 1);
+    this.pane.size(W, H);
     const aw = Math.round(W * ART_PX), ah = Math.round(H * ART_PX);
-    if (this.draw.width !== aw || this.draw.height !== ah) {
-      this.draw.width = this.paper.width = aw;
-      this.draw.height = this.paper.height = ah;
-      this.paintPaper();
-    }
+    if (this.draw.width !== aw || this.draw.height !== ah) { this.draw.width = aw; this.draw.height = ah; }
 
     this.banner.size(W, BH);
     this.bannerAt = [ax, this.TH / 2 - BH / 2];
@@ -224,25 +217,6 @@ export class Panel {
   }
 
   // ---- Painting ----------------------------------------------------------------------------------------------------
-  paintPaper() {
-    const { paperCtx: ctx, paper: { width: w, height: h } } = this;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = P.paper;
-    ctx.fillRect(0, 0, w, h);
-    // Grain: specks a shade lighter and darker, and a few faint fibers.
-    for (let k = 0; k < 40000; k++) {
-      ctx.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.03)' : 'rgba(255,255,255,0.045)';
-      ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
-    }
-    ctx.strokeStyle = 'rgba(120,100,70,0.04)';
-    ctx.lineWidth = 1;
-    for (let k = 0; k < 300; k++) {
-      const x = Math.random() * w, y = Math.random() * h, a = Math.random() * Math.PI, l = 5 + Math.random() * 14;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
-    }
-    this.paperTexture.needsUpdate = true;
-  }
-
   paintArt() {
     const ctx = this.drawCtx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -315,41 +289,37 @@ export class Panel {
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${u(badge * 0.56)}px system-ui, sans-serif`;
+      setType(ctx, 'display', PX);
       ctx.fillStyle = c ? inkOn(c.hex) : INK.text;
       ctx.fillText(c ? String(n) : '✓', u(BP + badge / 2), u(BP + badge / 2));
 
       const x = u(BP + badge + 0.016);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.letterSpacing = `${u(0.0018)}px`;
-      ctx.font = `600 ${u(0.0135)}px system-ui, sans-serif`;
+      setType(ctx, 'label', PX);
       ctx.fillStyle = TONE[kind] || TONE[''];
       const room = u(W - BP - YOURS - 0.014) - x, wideLine = ctx.measureText(line).width;
-      if (wideLine > room) ctx.font = `600 ${u(0.0135) * (room / wideLine)}px system-ui, sans-serif`;
+      if (wideLine > room) setType(ctx, 'label', PX, room / wideLine); // a long hint shrinks to fit its line
       ctx.fillText(line, x, u(0.031));
-      ctx.letterSpacing = '0px';
 
       const title = c ? c.name : 'Done — the arrows bring another';
-      ctx.font = `700 ${u(c ? 0.027 : 0.021)}px system-ui, sans-serif`;
+      setType(ctx, c ? 'title' : 'heading', PX);
       const wide = ctx.measureText(title).width;
       ctx.fillStyle = INK.text;
       ctx.fillText(title, x, u(0.067));
       if (c) {
         const k = d.left(n);
-        ctx.font = `500 ${u(0.0145)}px system-ui, sans-serif`;
-        ctx.fillStyle = INK.faint;
+        setType(ctx, 'caption', PX);
+        ctx.fillStyle = INK.dim;
         ctx.fillText(k ? `${k} area${k === 1 ? '' : 's'}` : 'all in ✓', x + wide + u(0.013), u(0.067));
       }
 
       // The column on the right: a bed for the color you hold, and the track its dwell runs along.
       const rx = W - BP - YOURS;
       ctx.textAlign = 'center';
-      ctx.letterSpacing = `${u(0.0012)}px`;
-      ctx.font = `600 ${u(0.0115)}px system-ui, sans-serif`;
+      setType(ctx, 'label', PX);
       ctx.fillStyle = INK.dim;
       ctx.fillText('YOURS', u(rx + YOURS / 2), u(0.026));
-      ctx.letterSpacing = '0px';
       roundRect(ctx, u(rx), u(0.032), u(YOURS), u(0.028), u(0.006));
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fill();
@@ -367,18 +337,26 @@ export class Panel {
       const pad = 0.014, sw = 0.036;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.letterSpacing = `${u(0.0016)}px`;
-      ctx.font = `600 ${u(0.0115)}px system-ui, sans-serif`;
+      setType(ctx, 'label', PX);
       ctx.fillStyle = INK.faint;
       ctx.fillText('COLOR BY NUMBER', u(pad), u(0.028));
-      ctx.letterSpacing = '0px';
-      ctx.font = `700 ${u(0.023)}px system-ui, sans-serif`;
+      setType(ctx, 'heading', PX);
       ctx.fillStyle = INK.text;
-      ctx.fillText(d.name, u(pad), u(0.061));
+      ctx.fillText(d.name, u(pad), u(0.058));
+      // A masterpiece credits the painting it's after, on a line of its own, shrunk to fit if it must.
+      let rule = 0.072;
+      if (d.credit) {
+        setType(ctx, 'caption', PX);
+        const wideCredit = ctx.measureText(d.credit).width, roomCredit = u(LW - 2 * pad);
+        if (wideCredit > roomCredit) setType(ctx, 'caption', PX, roomCredit / wideCredit);
+        ctx.fillStyle = INK.dim;
+        ctx.fillText(d.credit, u(pad), u(0.077));
+        rule = 0.089;
+      }
       ctx.fillStyle = INK.edge;
-      ctx.fillRect(u(pad), u(0.075), u(LW - 2 * pad), Math.max(1, u(0.0007)));
+      ctx.fillRect(u(pad), u(rule), u(LW - 2 * pad), Math.max(1, u(0.0007)));
 
-      const above = 0.092, foot = 0.058, room = TH - above - foot;
+      const above = rule + 0.016, foot = 0.058, room = TH - above - foot;
       const pitch = Math.min(0.058, room / d.colors.length);
       const top = above + (room - pitch * d.colors.length) * 0.35;   // a few colors sit a little below the rule
       d.colors.forEach((c, i) => {
@@ -395,25 +373,26 @@ export class Panel {
         ctx.fill();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = `700 ${u(0.019)}px system-ui, sans-serif`;
+        setType(ctx, 'body', PX);
+        ctx.font = ctx.font.replace(/^500/, '600'); // a numeral on a swatch: body size, a weight up
         ctx.fillStyle = inkOn(c.hex);
         ctx.fillText(String(c.n), u(pad + sw / 2), u(mid));
 
         const tx = pad + sw + 0.012;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        ctx.font = `600 ${u(0.0185)}px system-ui, sans-serif`;
+        setType(ctx, 'body', PX);
         ctx.fillStyle = left ? INK.text : INK.faint;
         ctx.fillText(c.name, u(tx), u(mid - 0.001));
-        ctx.font = `500 ${u(0.012)}px system-ui, sans-serif`;
+        setType(ctx, 'caption', PX);
         ctx.fillStyle = left ? INK.dim : INK.faint;
         ctx.fillText(left ? `${left} left` : 'done ✓', u(tx), u(mid + 0.0165));
       });
 
-      ctx.font = `600 ${u(0.0135)}px system-ui, sans-serif`;
+      setType(ctx, 'caption', PX);
       ctx.fillStyle = INK.dim;
       ctx.fillText(`Drawing ${this.at + 1} of ${this.drawings.length}`, u(pad), u(TH - 0.034));
-      ctx.font = `500 ${u(0.0115)}px system-ui, sans-serif`;
+      setType(ctx, 'caption', PX);
       ctx.fillStyle = INK.faint;
       ctx.fillText('the arrows change it', u(pad), u(TH - 0.015));
     });
@@ -725,6 +704,7 @@ export class Panel {
     if (this.frameScale !== this.scale) this.rebuildFrame();
 
     const headSheet = headLocal.divideScalar(this.scale);
+    this.pane.update(dt, false, headSheet.clone().sub(this.art.position));
     this.banner.update(dt, false, headSheet);
     this.legend.update(dt, false, headSheet);
     this.arrows.forEach((slab, k) => slab.update(dt, pressing.has(k), headSheet));

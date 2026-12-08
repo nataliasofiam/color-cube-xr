@@ -109,17 +109,22 @@ export function scrim(ctx, w, h, radius = 0.012) {
 
 /** A sheet of frosted glass with a canvas on its face. Its own space is meters, the origin at its middle. */
 export class Slab {
-  constructor(parent, { band = 0.012, corner = 0.012, glass = () => P.slabGlass } = {}) {
+  /**
+   * `wash`: a dark wash behind the ink (slabs with text); without it the glass is clear frosted glass. `order`: when
+   * it's drawn among the see-through things (its face just after its glass).
+   */
+  constructor(parent, { band = 0.012, corner = 0.012, glass = () => P.slabGlass, wash = true, order = 1 } = {}) {
     this.group = new THREE.Group();
     parent.add(this.group);
     this.band = band;
     this.corner = corner;
     this.glassOf = glass;
+    this.wash = wash;
     this.material = glassMaterial();
     this.glass = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     // Drawn in a fixed order after the paper, glass then its face: sorted by distance instead, the drawing's layer
     // could be drawn after a slab lying over it (the arrows) and paint it out, as neither writes depth.
-    this.glass.renderOrder = 1;
+    this.glass.renderOrder = order;
     this.group.add(this.glass);
 
     this.canvas = document.createElement('canvas');
@@ -129,7 +134,7 @@ export class Slab {
     this.texture.anisotropy = 8;
     this.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthWrite: false }));
     this.face.position.z = 0.0006;
-    this.face.renderOrder = 2;
+    this.face.renderOrder = order + 1;
     this.group.add(this.face);
 
     this.w = this.h = 0;
@@ -160,15 +165,17 @@ export class Slab {
     const { ctx, canvas } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    scrim(ctx, canvas.width, canvas.height, this.corner);
+    if (this.wash) scrim(ctx, canvas.width, canvas.height, this.corner);
     fn(ctx, canvas.width, canvas.height);
     this.texture.needsUpdate = true;
   }
 
-  /** Every frame: whether it's being pressed, and where the head is in its parent's space. */
-  update(dt, pressed, head) {
+  /** Every frame: whether it's being pressed, where the head is in its parent's space, and how shown it is (0 to 1). */
+  update(dt, pressed, head, show = 1) {
     const u = this.material.uniforms;
-    u.uShow.value = 1;
+    u.uShow.value = show;
+    this.face.material.opacity = show;
+    this.group.visible = show > 0;
     this.held += ((pressed ? 1 : 0) - this.held) * Math.min(1, dt / P.fade);
     u.uHeld.value = this.held;
     u.uGlass.value = this.glassOf();

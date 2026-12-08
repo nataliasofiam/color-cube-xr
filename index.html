@@ -5,20 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Color Cube</title>
   <meta name="description" content="A WebXR color-by-number: an RGB cube on your left hand, picked with your right, colors in the drawing in front of you.">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css">
   <style>
+    /* Type: Inter throughout, on the same small scale as the panel's (type.js): title 15/600, body 14/400, caption 13. */
     :root { --bg: #15120f; --bg-inner: #2a241e; --ink: #f3ede4; --muted: #a39a8e; }
-    html, body { margin: 0; height: 100%; background: radial-gradient(120% 90% at 50% 40%, var(--bg-inner) 0%, var(--bg) 70%); color: var(--ink); font: 14px/20px system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+    html, body { margin: 0; height: 100%; background: radial-gradient(120% 90% at 50% 40%, var(--bg-inner) 0%, var(--bg) 70%); color: var(--ink); font: 400 14px/21px 'Inter Variable', Inter, system-ui, -apple-system, "Segoe UI", sans-serif; font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased; overflow: hidden; }
     canvas { display: block; touch-action: none; }
     .hud { position: fixed; inset: auto 0 0 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 20px 24px; pointer-events: none; }
     .hud > * { pointer-events: auto; }
-    .about h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+    .about h1 { margin: 0 0 6px; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
     .about p { margin: 0 0 8px; color: var(--muted); max-width: 34ch; }
     .about p:last-of-type { margin-bottom: 0; }
     .swatch-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
     .swatch { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
-    .swatch__hex { font: 600 13px/1 ui-monospace, "Cascadia Mono", monospace; letter-spacing: .04em; }
+    .swatch__hex { font-size: 13px; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
     /* XRButton positions itself; keep it in the corner of the HUD instead. */
-    .xr button, .xr a { position: static !important; transform: none !important; width: auto !important; padding: 12px 18px !important; border: 1px solid rgba(255,255,255,.5) !important; border-radius: 999px !important; background: rgba(0,0,0,.25) !important; color: var(--ink) !important; font: 600 13px/1 system-ui, sans-serif !important; opacity: 1 !important; }
+    .xr button, .xr a { position: static !important; transform: none !important; width: auto !important; padding: 12px 18px !important; border: 1px solid rgba(255,255,255,.5) !important; border-radius: 999px !important; background: rgba(0,0,0,.25) !important; color: var(--ink) !important; font-family: inherit !important; font-size: 13px !important; line-height: 1 !important; font-weight: 600 !important; letter-spacing: .01em !important; opacity: 1 !important; }
     .in-xr .hud { display: none; }
     @media (max-width: 560px) { .hud { flex-direction: column; align-items: flex-start; padding: 16px; } }
   </style>

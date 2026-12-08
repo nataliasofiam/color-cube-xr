@@ -30,7 +30,7 @@ const GROUPS = [
     ['openScale', 'Opens at, of full size', 0.15, 1.2, 0.01], ['distance', 'Ahead of you (cm)', 20, 150, 0.5, 100], ['below', 'Below eye height (cm)', -30, 60, 0.5, 100], ['lean', 'Leans back (°)', -45, 45, 0.5],
     ['bannerHeight', 'Banner height (cm)', 3, 20, 0.1, 100], ['legendWidth', 'Legend width (cm)', 8, 50, 0.1, 100], ['gap', 'Gap round them (cm)', 0, 8, 0.1, 100],
     ['numberSize', 'Numbers in the areas', 2, 16, 0.1], ['lineWidth', 'Outline width', 0.1, 3, 0.05]]],
-  ['PANEL', 'Glass', [['slabGlass', 'Slab glass opacity', 0, 0.6, 0.005], ['glass', 'Frame glass opacity', 0, 0.6, 0.005],
+  ['PANEL', 'Glass', [['slabGlass', 'Slab glass opacity', 0, 0.6, 0.005], ['artGlass', 'Drawing glass opacity', 0, 0.4, 0.005], ['glass', 'Frame glass opacity', 0, 0.6, 0.005],
     ['frost', 'Frost grain', 0, 1, 0.01], ['scrim', 'Wash behind the ink', 0, 0.9, 0.01],
     ['showNear', 'Frame shows within (cm)', 2, 40, 0.5, 100], ['hideFar', 'Frame hides past (cm)', 2, 50, 0.5, 100],
     ['faceEase', 'Turn to face you (s)', 0.02, 1, 0.01], ['deadZone', 'Two-hand turn dead zone (°)', 0, 20, 0.5]]],
@@ -41,7 +41,7 @@ const GROUPS = [
 ];
 
 const CSS = `
-.tune{position:fixed;top:12px;right:12px;bottom:84px;width:290px;z-index:100;display:flex;flex-direction:column;font:12px/16px system-ui,-apple-system,"Segoe UI",sans-serif;color:#eee;background:rgba(18,16,14,.9);border:1px solid rgba(255,255,255,.14);border-radius:12px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 40px #0008}
+.tune{position:fixed;top:12px;right:12px;bottom:84px;width:290px;z-index:100;display:flex;flex-direction:column;font:400 12px/17px 'Inter Variable',Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:#eee;background:rgba(18,16,14,.9);border:1px solid rgba(255,255,255,.14);border-radius:12px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 40px #0008}
 .tune.is-min .tune__body,.tune.is-min .tune__foot{display:none}.tune.is-min{bottom:auto}
 .tune__head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.1);font-weight:600}
 .tune__body{flex:1;overflow-y:auto;padding:4px 12px 12px}
