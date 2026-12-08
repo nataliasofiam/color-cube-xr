@@ -63,8 +63,8 @@ export function roundedShape(hw, hh, r) {
  * Frosted glass: milky and clouded, with a fine grain like sandblasting, lit a little from above, and its cut edge
  * bevelled, catching two lights as specular glints that slide along it as you move, brighter at a glancing angle.
  * `uInner` is where its edge band starts and `uBand` how wide that band is, both in the mesh's own space; `uCam` is
- * the head there. `uFrost` is how grainy and clouded it is. `uMatte`, 0 to 1, takes it from glass to a matte ground,
- * like gesso: no glints, no sheen, and more solid.
+ * the head there. `uFrost` is how grainy and clouded it is. `uMatte`, 0 to 1, takes it from glass to a matte ground:
+ * no glints, no sheen, no grain, and more solid — a wall of matte paint rather than frosted glass.
  */
 export function glassMaterial() {
   return new THREE.ShaderMaterial({
@@ -103,11 +103,11 @@ export function glassMaterial() {
         float sheen = exp(-pow((u - dot(v.xy, vec2(1.2))) * 4.0, 2.0)) * 0.08;      // drifts across as the head moves
         float shine = (spec * 0.9 + fresnel + line + sheen + pow(t, 2.5) * 0.1) * (1.0 - uMatte);
 
-        // Matte: a warm grey ground with the tooth of gesso, more solid the more it's colored in.
-        float tooth = noise(p * 1400.0) * 0.5 + hash(floor(p * 1800.0)) * 0.5 - 0.5;
-        float ground = uMatte * (0.5 + 0.06 * tooth);
+        // Matte: a warm grey ground, smooth as latex and lit only by the same soft fall from the top, more solid the
+        // more it's colored in. No grain and no glint: what is painted should look like paint, not sandblasted glass.
+        float ground = uMatte * 0.5;
         vec3 glassTint = mix(vec3(0.93, 0.95, 1.0), vec3(1.0), lit * 0.5);
-        vec3 matteTint = vec3(0.34, 0.32, 0.30) * (1.0 + 0.12 * tooth);
+        vec3 matteTint = vec3(0.34, 0.32, 0.30) * (0.94 + 0.12 * lit);
         float alpha = clamp(body * (1.0 - uMatte) + ground + shine, 0.0, 0.97);
         vec3 base = mix(glassTint, matteTint, clamp(ground / max(alpha, 1e-3), 0.0, 1.0));
         vec3 color = mix(base, vec3(1.0), clamp(spec * 0.9 * (1.0 - uMatte) / max(alpha, 1e-3), 0.0, 1.0));

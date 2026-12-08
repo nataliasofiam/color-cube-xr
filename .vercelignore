@@ -1,0 +1,5 @@
+# What the site doesn't need: the tools that generate paintings.js, the tests, and the notes.
+tools
+*.test.mjs
+README.md
+.claude

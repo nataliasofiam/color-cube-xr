@@ -6,6 +6,10 @@
 // channel is 0 or 1, so each of them can actually be picked; and picking any one of them exactly is always read as
 // that one. A pick counts for the nearest number within a set distance (PANEL.match), as long as it is clearly nearer that one
 // than any other (PANEL.margin), so a hand needn't be exact and a color between two numbers is neither.
+//
+// Which number a color is, and which number the painting wants next, are two different questions: `numberFor` answers
+// the first and `target` the second. The panel only ever takes a color that answers both (panel.js), so the painting
+// is colored in one number at a time.
 import { PANEL as P } from './settings.js';
 import { FONT } from './type.js';
 import { PAINTINGS } from './paintings.js';
@@ -54,25 +58,17 @@ const smooth = (t) => t * t * (3 - 2 * t);
 export const DRAWINGS = PAINTINGS;
 
 /**
- * The grain of matte paint, as a pattern of light and dark specks a canvas pixel each (whatever the drawing's scale,
- * `s`): the specks made once, the pattern once a painting.
+ * Matte latex, stretched over the whole painting: not a grain but one soft wash of light across it all, a touch
+ * brighter at the top left and deeper at the bottom right. It is the same wash under every area, so the colors read
+ * as one skin of paint over the glass rather than as areas filled in one by one. `bw` by `bh` is the drawing's frame.
  */
-let grainCanvas = null;
-function grain(ctx, s) {
-  if (!grainCanvas) {
-    grainCanvas = document.createElement('canvas');
-    grainCanvas.width = grainCanvas.height = 128;
-    const g = grainCanvas.getContext('2d'), img = g.createImageData(128, 128);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = Math.random();
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v < 0.5 ? 0 : 255;
-      img.data[i + 3] = Math.round(Math.abs(v - 0.5) * 2 * 34);
-    }
-    g.putImageData(img, 0, 0);
-  }
-  const pattern = ctx.createPattern(grainCanvas, 'repeat');
-  pattern.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
-  return pattern;
+function sheen(ctx, bw, bh) {
+  const g = ctx.createLinearGradient(0, 0, bw * 0.55, bh);
+  g.addColorStop(0, 'rgba(255,255,255,0.07)');
+  g.addColorStop(0.42, 'rgba(255,255,255,0.012)');
+  g.addColorStop(0.62, 'rgba(0,0,0,0.014)');
+  g.addColorStop(1, 'rgba(0,0,0,0.075)');
+  return g;
 }
 
 /** One drawing, and how far it has been colored in. */
@@ -111,12 +107,6 @@ export class Drawing {
     return this.colors.map((c) => ({ c, away: apart(rgb, c.rgb) })).sort((x, y) => x.away - y.away);
   }
 
-  /** The number `rgb` was going for: the nearest one still wanted, within `reach`; failing that, the one to pick now. */
-  aimedAt(rgb, reach) {
-    const hit = this.nearest(rgb).find((x) => this.left(x.c.n));
-    return hit && hit.away <= reach ? hit.c.n : this.target;
-  }
-
   /** Every area of this number takes its color, one after another. How many of them there were. */
   /** Number `n` goes in, in the color it was picked as (`hex`; its own color if none): its areas start to flood. */
   fill(n, hex = this.color(n).hex) {
@@ -153,7 +143,7 @@ export class Drawing {
     const [bw, bh] = this.box, s = Math.min(w / bw, h / bh);
     ctx.setTransform(s, 0, 0, s, (w - bw * s) / 2, (h - bh * s) / 2);
     ctx.lineJoin = ctx.lineCap = 'round';
-    const tooth = this.areas.some((a) => a.fill > 0) ? grain(ctx, s) : null;
+    const latex = this.areas.some((a) => a.fill > 0) ? sheen(ctx, bw, bh) : null;
     for (const a of this.areas) {
       const path = (a.path ||= new Path2D(a.d));
       ctx.globalAlpha = 1;
@@ -164,9 +154,8 @@ export class Drawing {
         ctx.globalAlpha = smooth(a.fill);
         ctx.fillStyle = a.hex || this.color(a.n).hex;
         ctx.fill(path);
-        // Paint, not glass: a fine grain over it, so a filled area reads as matte.
-        ctx.globalAlpha = smooth(a.fill);
-        ctx.fillStyle = tooth;
+        // Paint, not glass: the same soft wash of light over it as over every other area.
+        ctx.fillStyle = latex;
         ctx.fill(path);
         ctx.globalAlpha = 1;
       }

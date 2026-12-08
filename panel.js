@@ -1,15 +1,16 @@
 // A painting to color in by number, in front of you, and one frosted-glass slab over it: the banner, with the number
-// to pick on the cube now, the color you hold beside it, what to do, and the arrows to the painting before and after.
-// Everything else is the painting.
+// to pick on the cube now, the color you hold beside it, whose painting it is, and the arrows to the painting before
+// and after. Everything else is the painting.
 //
-// Nothing is touched to color it in. Pick a number's color on the cube, hold still till the face parts into tiles, and
-// hold that number's tile a moment, or let go on it: every area with that number floods with the color you picked.
-// As it fills, the glass under it turns matte. Only the arrows are pressed: with a fingertip, or by pointing and
-// pulling the trigger.
+// One number at a time, the lowest still wanted: there is no getting ahead of the painting, and the banner always
+// shows the one color it is after. Nothing is touched to color it in. Pick that number's color on the cube, hold
+// still till the face parts into tiles, and hold its tile a moment, or let go on it: every area with that number
+// floods with the color you picked. As it fills, the glass under it turns matte. Only the arrows are pressed: with a
+// fingertip, or by pointing and pulling the trigger.
 //
-// Everything answers: the banner says what to do next, and pops when a number goes in or shakes when a color isn't
-// one; sparks fly off each area as it fills, and confetti when the painting is done; and each of those has its sound,
-// and a pulse on a controller (sfx.js).
+// Everything answers: the toast over the cube (toast.js) says what to do next, the banner pops when a number goes in,
+// sparks fly off each area as it fills, and confetti when the painting is done; and each of those has its sound, and
+// a pulse on a controller (sfx.js).
 //
 // A frosted frame runs round it all: pinch it, grip it, or point at it and pull the trigger to carry the lot. One hand
 // carries it; two move, turn and scale it. Wherever it is, it turns to face you, tilting up or down to. It opens at
@@ -135,9 +136,9 @@ export class Panel {
 
     // Feedback.
     this.sparks = new Sparks(this.sheet);
-    this.note = null;       // a passing message on the banner: { n, line, kind, t } (t: seconds left)
+    this.note = null;       // a passing message for the toast: { n, line, kind, t } (t: seconds left)
+    this.tipNow = null;     // what the toast over the cube says this frame
     this.popT = 9;          // seconds since a number went in (the banner pops)
-    this.shakeT = 9;        // since a color that isn't a number (the banner shakes)
     this.pops = 0;          // areas that have started flooding since the last number went in
     this.celebrate = 0;     // counting down to the confetti
     this.tookHere = false;  // a number went in since the tiles opened (letting go then takes nothing more)
@@ -177,14 +178,17 @@ export class Panel {
     }
     this.yours.position.set(-W / 2 + BP + (BH - 2 * BP) + 0.008 + YOURS / 2, 0, 0.0012);
 
-    // The arrows, in the banner's own space; their rectangles for pressing in the sheet's.
-    const aW = P.arrowWidth, aH = Math.min(P.arrowHeight, BH - 2 * BP);
+    // The arrows, in the banner's own space; their rectangles for pressing in the sheet's. What is pressed reaches
+    // `arrowSlop` past the glass each way, so a fingertip landing just off one still counts as on it.
+    const aW = P.arrowWidth, aH = Math.min(P.arrowHeight, BH - 2 * BP), slop = P.arrowSlop;
     this.rects = { arrows: [] };
     this.arrows.forEach((slab, k) => {
-      const x = W / 2 - BP - aW / 2 - (k ? 0 : aW + 0.006);
+      const x = W / 2 - BP - aW / 2 - (k ? 0 : aW + P.arrowGap);
       slab.size(aW, aH);
       slab.place(x, 0, P.arrowLift);
-      this.rects.arrows.push({ x: this.bannerAt[0] + x, y: this.bannerAt[1], w: aW, h: aH });
+      // Half the gap each way at most, so the two never share a point.
+      const near = Math.min(slop, P.arrowGap / 2);
+      this.rects.arrows.push({ x: this.bannerAt[0] + x + (k ? slop - near : near - slop) / 2, y: this.bannerAt[1], w: aW + slop + near, h: aH + 2 * slop });
     });
   }
 
@@ -241,48 +245,60 @@ export class Panel {
   }
 
   /**
-   * What the banner says now, as { n, line, kind }: the number on its badge, the line over the color's name, and
-   * whether that line is good news, bad, a hint, or plain. Holding a number comes first, then a passing message, then
-   * hints from where the cube is: a number's color on the whole face (open the tiles), or near one on the tiles.
+   * What the banner says: the one number the painting wants now, and whose painting it is. Only that. Everything
+   * that passes — the tips, the news, the misses — goes on the toast over the cube (toast.js), where your eyes are
+   * while your hand moves.
    */
-  status({ onTiles = false, picking = false, rgb = null } = {}) {
+  plaque() {
     const d = this.drawing;
     if (!d.target) return { n: 0, line: 'EVERY AREA HAS ITS COLOR', kind: 'good' };
-    if (this.dwellOn) return { n: this.dwellOn, line: `THAT'S ${this.dwellOn} — KEEP IT THERE`, kind: 'good' };
-    if (this.note) return this.note;
-    if (picking && rgb) {
-      const m = d.numberFor(rgb, P.match);
-      if (m && !onTiles) return { n: m, line: `${m} IS HERE — HOLD STILL FOR THE TILES`, kind: 'hint' };
-      return this.guide(rgb);
-    }
-    return { n: d.target, line: `${d.name} · ${d.credit.replace(/^After /, '')}`.toUpperCase(), kind: '' }; // at rest: whose it is
+    return { n: d.target, line: `${d.name} · ${d.credit.replace(/^After /, '')}`.toUpperCase(), kind: '' };
   }
 
-  /** Off every number: which one it seems to be going for, how far off it is, and which way to move. */
+  /**
+   * What the toast says, as { n, line, kind, hex }, or null for nothing to say. Holding the number's color comes
+   * first, then a passing message, then a tip from wherever the cube is. `n` is always the number wanted now, so the
+   * dot of color on the toast is the color being hunted.
+   */
+  tip({ onTiles = false, picking = false, rgb = null } = {}) {
+    const d = this.drawing, n = d.target;
+    if (!n) return null;
+    const dress = (t) => ({ ...t, hex: d.color(t.n || n).hex });
+    if (this.dwellOn) return dress({ n, line: `THAT'S ${n} — KEEP IT THERE`, kind: 'good' });
+    if (this.note) return dress(this.note);
+    if (picking && rgb) {
+      if (d.numberFor(rgb, P.match) === n && !onTiles) return dress({ n, line: `${n} IS HERE — HOLD STILL FOR THE TILES`, kind: 'hint' });
+      return dress(this.guide(rgb));
+    }
+    return null;
+  }
+
+  /**
+   * Off the number the painting wants: how far off this color is and which way to move it. Only that one number is
+   * ever named, so there is no getting ahead: a color that is plainly another number's says which comes first.
+   */
   guide(rgb) {
-    const d = this.drawing, n = d.aimedAt(rgb, P.match * 2.6), nd = nudge(rgb, d.color(n).rgb, P.match);
-    if (nd.how === 'ON IT') { // near enough to a number's color, but nearly as near another: between the two
-      const [a, b] = d.nearest(rgb);
-      return { n, line: `BETWEEN ${a.c.n} AND ${b.c.n} — LEAN TOWARD ONE`, kind: 'hint' };
+    const d = this.drawing, n = d.target, nd = nudge(rgb, d.color(n).rgb, P.match);
+    const other = d.numberFor(rgb, P.match);
+    if (other && other !== n) return { n, line: `THAT'S ${other} — ${n} COMES FIRST`, kind: 'hint' };
+    if (nd.how === 'ON IT') { // near enough to its color, but nearly as near another: between the two
+      const near = d.nearest(rgb).find((x) => x.c.n !== n);
+      return { n, line: near ? `NEARLY ${n} — TOO NEAR ${near.c.n}` : `THAT'S ${n}`, kind: 'hint' };
     }
     const lead = nd.how === 'ALMOST' ? `ALMOST ${n}` : nd.how === 'CLOSE' ? `CLOSE TO ${n}` : `FAR FROM ${n}`;
     return { n, line: `${lead} — GO ${nd.go.join(' & ')}`, kind: 'hint' };
   }
 
   /** Repaints the banner when what it says changed. */
-  syncBanner(state) {
-    const d = this.drawing, s = this.status(state);
+  syncBanner() {
+    const d = this.drawing, s = this.plaque();
     const key = `${this.at}:${s.n}:${s.n ? d.left(s.n) : 0}:${s.line}:${s.kind}`;
     if (key === this.bannerKey) return;
-    // Hints change as the ring slides: repaint for them a few times a second at most. News goes up at once.
-    const t = performance.now();
-    if (s.kind === 'hint' && t - (this.bannerAtT || 0) < 150) return;
-    this.bannerAtT = t;
     this.bannerKey = key;
     this.paintBanner(s);
   }
 
-  /** A message on the banner for a moment (PANEL.note seconds). */
+  /** A message on the toast for a moment (PANEL.note seconds). */
   tell(note) { this.note = { ...note, t: P.note }; }
 
   /**
@@ -308,7 +324,7 @@ export class Panel {
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       ctx.fill();
 
-      const x = u(cx + YOURS + 0.016), room = u(W - BP - 2 * P.arrowWidth - 0.006 - 0.016) - x;
+      const x = u(cx + YOURS + 0.016), room = u(W - BP - 2 * P.arrowWidth - P.arrowGap - 0.016) - x;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       setType(ctx, 'label', PX);
@@ -350,7 +366,7 @@ export class Panel {
     const n = this.drawings.length;
     this.at = (this.at + delta + n) % n;
     this.dwellOn = this.dwelt = this.dwell = 0;
-    this.note = null;
+    this.note = this.tipNow = null;
     sfx.charge(0);
     sfx.turn(delta);
     this.paintArt();
@@ -378,29 +394,35 @@ export class Panel {
   }
 
   /**
-   * Let go on the tiles with this color. A number's color takes it at once; any other color says so (unless a number
-   * already went in while the tiles were open: letting go then just closes them).
+   * Let go on the tiles with this color. The painting takes one number at a time, the lowest still wanted: its color
+   * goes in at once, and anything else says what was wrong with it (unless that number already went in while the
+   * tiles were open — letting go then just closes them).
    */
   release(rgb) {
-    const d = this.drawing;
-    if (!this.opened || this.tookHere || d.complete) return;
+    const d = this.drawing, want = d.target;
+    if (!this.opened || this.tookHere || !want) return;
     const n = d.numberFor(rgb, P.match);
-    if (n) { this.take(n, rgb); return; }
-    const [first] = d.nearest(rgb);
-    if (first && first.away <= P.match && !d.left(first.c.n)) {
-      this.tell({ n: first.c.n, line: `${first.c.n} IS ALREADY COLORED IN`, kind: 'bad' });
+    if (n === want) { this.take(want, rgb); return; }
+    if (n) { // another number's color, plainly: that one has its turn later
+      this.tell({ n: want, line: `THAT'S ${n} — ${want} COMES FIRST`, kind: 'bad' });
       sfx.already();
       rumble(this.feel, 0.2, 30);
     } else {
-      // A miss: say which number it seems to have been going for, how far off, and what was wrong with it.
-      const aim = d.aimedAt(rgb, P.match * 2.6), nd = nudge(rgb, d.color(aim).rgb, P.match);
-      const why = nd.how === 'ON IT' || !nd.was.length ? 'TOO NEAR ANOTHER NUMBER' : nd.was.join(' & ');
-      const lead = nd.how === 'FAR' ? `FAR FROM ${aim}` : nd.how === 'CLOSE' ? `CLOSE TO ${aim}` : `SO CLOSE TO ${aim}`;
-      this.tell({ n: aim, line: `${lead} — ${why}`, kind: 'bad' });
-      sfx.wrong();
-      rumble(this.feel, 0.45, 80);
+      const [first] = d.nearest(rgb);
+      if (first && first.away <= P.match && !d.left(first.c.n)) {
+        this.tell({ n: want, line: `${first.c.n} IS ALREADY IN — ${want} NOW`, kind: 'bad' });
+        sfx.already();
+        rumble(this.feel, 0.2, 30);
+      } else {
+        // A miss: how far off the number it wants, and what was wrong with the color.
+        const nd = nudge(rgb, d.color(want).rgb, P.match);
+        const why = nd.how === 'ON IT' || !nd.was.length ? 'TOO NEAR ANOTHER NUMBER' : nd.was.join(' & ');
+        const lead = nd.how === 'FAR' ? `FAR FROM ${want}` : nd.how === 'CLOSE' ? `CLOSE TO ${want}` : `SO CLOSE TO ${want}`;
+        this.tell({ n: want, line: `${lead} — ${why}`, kind: 'bad' });
+        sfx.wrong();
+        rumble(this.feel, 0.45, 80);
+      }
     }
-    this.shakeT = 0;
   }
 
   /** Where an area's number sits, on the sheet (meters at full size), or null for an area without one. */
@@ -557,10 +579,11 @@ export class Panel {
     // On the whole face it doesn't count: you go down to the tiles to choose.
     if (onTiles && !this.wasOnTiles) this.tookHere = false;
     this.wasOnTiles = onTiles;
+    // One number at a time: only the lowest still wanted can be held, so there is no getting ahead of the painting.
     // A held number is sticky, so a hand's tremor at the edge of its color doesn't start the hold over and over (and
     // ping each time): it keeps its hold a little past its match distance, and through a slip of a quarter second
     // off it, which pauses the hold rather than restarting it. The ping sounds once for a number, not on every return.
-    let n = onTiles ? d.numberFor(rgb, P.match) : 0;
+    let n = onTiles && d.numberFor(rgb, P.match) === d.target ? d.target : 0;
     const keep = this.dwellOn;
     if (onTiles && keep && n !== keep && d.left(keep) && apart(rgb, d.color(keep).rgb) <= P.match * 1.25) n = keep;
     if (n && n === keep) { this.dwelt += dt; this.slip = 0; }
@@ -575,7 +598,8 @@ export class Panel {
     sfx.charge(this.dwell);
     if (n && this.dwelt >= P.dwell) this.take(n, rgb);
     if (this.note && (this.note.t -= dt) <= 0) this.note = null;
-    this.syncBanner({ onTiles, picking, rgb });
+    this.syncBanner();
+    this.tipNow = this.tip({ onTiles, picking, rgb });  // the toast over the cube says this (main.js)
 
     // The areas flooding with their color, repainted no faster than ART_HZ while they do. Each one that starts pops,
     // a little higher than the one before, and throws sparks of its color.
@@ -598,12 +622,9 @@ export class Panel {
     }
     this.sparks.update(dt);
 
-    // The banner pops when a number goes in and shakes when a color isn't one.
-    this.popT += dt; this.shakeT += dt;
-    const pop = 1 + 0.07 * Math.exp(-7 * this.popT) * Math.sin(this.popT * 24 + 0.5);
-    const shake = 0.012 * Math.exp(-7 * this.shakeT) * Math.sin(this.shakeT * 55);
-    this.banner.group.scale.setScalar(pop);
-    this.banner.group.position.x = this.bannerAt[0] + shake;
+    // The banner pops when a number goes in; a miss is the toast's to shake off, not the painting's.
+    this.popT += dt;
+    this.banner.group.scale.setScalar(1 + 0.07 * Math.exp(-7 * this.popT) * Math.sin(this.popT * 24 + 0.5));
 
     // The color you hold, beside the number's, swelling a little as you hold a number's.
     this.yours.material.color.setRGB(...rgb, THREE.SRGBColorSpace);

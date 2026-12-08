@@ -1,8 +1,11 @@
 // The color cube floats over a frosted-glass tray (tray.js), turned to face you; either hand carries the tray by
 // pinching, gripping, or pointing at it, so nothing has to be held up. The right hand picks:
 // pinch on the cube and slide the ring, over an edge onto the next face, and the cube rolls to bring that face round;
-// or touch it with a fingertip, or point a controller and hold the trigger. Without a headset, the mouse does it.
-// In a headset a color-by-number drawing opens in front of you (panel.js), and what the cube picks colors it in.
+// or touch it with a fingertip, or point a controller and hold the trigger. The left hand spins it: brush a finger
+// across the cube and it rolls under your fingertip, and a flick leaves it spinning. Without a headset, the mouse
+// does both — drag on the cube to pick, anywhere else to spin it.
+// In a headset a color-by-number drawing opens in front of you (panel.js), one number at a time, and what the cube
+// picks colors it in; whatever there is to say about the color you hold is said over the cube (toast.js).
 // Its look and feel are in settings.js; ?tune edits them live (tune.js).
 import * as THREE from 'three';
 import { XRButton } from 'three/addons/webxr/XRButton.js';
@@ -13,6 +16,7 @@ import { FaceGrid } from './grid.js';
 import { LOOK, FEEL, PANEL } from './settings.js';
 import { Panel } from './panel.js';
 import { Tray } from './tray.js';
+import { Toast } from './toast.js';
 import { fontsReady } from './type.js';
 import { sfx, rumble, wake } from './sfx.js';
 
@@ -42,9 +46,11 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8076, 2.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(0.5, 1, 0.8); scene.add(sun);
 const camera = new THREE.PerspectiveCamera(L.fov, innerWidth / innerHeight, 0.01, 20);
 
-// The color-by-number drawing, in front of you in a headset, and the glass tray the cube floats over.
+// The color-by-number drawing, in front of you in a headset, the glass tray the cube floats over, and the toast that
+// hangs over the cube with every tip and every piece of news on it.
 const panel = new Panel(scene);
 const tray = new Tray(scene);
+const toast = new Toast(scene);
 
 // The palette faces you (+Z toward the viewer); the cube inside it turns.
 const palette = new THREE.Group();
@@ -127,6 +133,40 @@ function turnTo() {
   rollFrom.copy(cube.quaternion);
   rollTo = fromTo(ringNormal().applyQuaternion(rollTo), SLOT).multiply(rollTo);
   roll = 0;
+}
+
+// ---- Spinning it by hand -----------------------------------------------------------------------------------------
+// Lay a finger on the cube and slide: it rolls under the fingertip, as far as the finger went across it, whichever
+// side you touch. Take your hand away while it's still moving and it keeps going, slowing to a stop, so one flick
+// sends it right round. Anything that takes hold of it stops it dead.
+const spin = { axis: v3(0, 1, 0), rate: 0 };
+
+/** Turns the cube as something at `contact` (in the world) dragging by `move` across it would roll it. */
+function rollBy(contact, move, dt) {
+  const middle = cube.getWorldPosition(new THREE.Vector3());
+  const radius = (L.size / 2) * palette.scale.x;
+  const out = contact.clone().sub(middle);
+  const n = out.lengthSq() > 1e-9 ? out.normalize() : v3(0, 0, 1);
+  // Only what went across the surface rolls it; pressing in or pulling away does nothing.
+  const across = move.clone().addScaledVector(n, -move.dot(n));
+  const angle = (across.length() / Math.max(1e-5, radius)) * F.spinGain;
+  if (angle < 1e-5) return;
+  const axis = n.cross(across).normalize();
+  turnCubeBy(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+  keepSpinning(axis, angle / Math.max(dt, 1e-3));
+}
+
+/** What it would carry on at, eased so a single jittery frame can't fling it. */
+function keepSpinning(axis, rate) {
+  spin.axis.copy(axis);
+  spin.rate += (Math.min(rate, F.spinMax) - spin.rate) * 0.7;
+}
+
+/** Nothing has hold of it: the spin a flick left behind carries on, slowing to a stop. */
+function coast(dt) {
+  if (spin.rate <= F.spinMin) { spin.rate = 0; return; }
+  turnCubeBy(new THREE.Quaternion().setFromAxisAngle(spin.axis, spin.rate * dt));
+  spin.rate *= Math.exp(-F.spinDrag * dt);
 }
 
 function showRing() {
@@ -534,8 +574,8 @@ function panelInputs() {
     };
   });
 }
-/** The cube has this input (the right hand picking with it, or a hand turning it). */
-const cubeHas = (e) => (e === sources.right && (holding || touching || aiming)) || turner.entry === e;
+/** The cube has this input (the right hand picking with it, or a hand turning or spinning it). */
+const cubeHas = (e) => (e === sources.right && (holding || touching || aiming)) || turner.entry === e || finger.entry === e;
 
 // ---- Grabbing the cube --------------------------------------------------------------------------------------------
 // Take the cube as you would a real one and turn it in your fingers: the left hand's pinch at it, or either
@@ -555,6 +595,29 @@ function grabFrame(e) {
   const ray = e.controller.visible ? { origin: e.controller.getWorldPosition(v3()), direction: v3(0, 0, -1).applyQuaternion(e.controller.getWorldQuaternion(new THREE.Quaternion())) } : null;
   return { closed: !!e.squeezing, p: e.grip.getWorldPosition(v3()), q: e.grip.getWorldQuaternion(new THREE.Quaternion()), ray };
 }
+// The hand that isn't picking spins it: a fingertip brushed across the cube, no pinch and nothing to hold down. The
+// index or the middle tip, whichever is nearer, so simply dragging your hand over it works.
+const finger = { entry: null, last: new THREE.Vector3() };
+const SPIN_TIPS = ['index-finger-tip', 'middle-finger-tip'];
+function updateSpin(dt) {
+  const e = sources.left;
+  const free = e && e.source && e.source.hand && turner.entry !== e && !panel.uses(e) && !tray.uses(e);
+  const tips = free ? SPIN_TIPS.map((j) => joint(e, j)).filter(Boolean) : [];
+  const tip = tips.length ? tips.reduce((a, b) => (boxDistance(b) < boxDistance(a) ? b : a)) : null;
+  // A finger already spinning it may stray a little further before it counts as off.
+  const on = !!tip && boxDistance(tip) <= (finger.entry ? F.spinTouch * 2.5 : F.spinTouch);
+  if (on && finger.entry === e) {
+    const move = tip.clone().sub(finger.last);
+    if (move.lengthSq() > 1e-10) rollBy(finger.last.clone().lerp(tip, 0.5), move, dt);
+  } else if (on) {   // a finger landing on it stops it where it is
+    spin.rate = 0;
+    sfx.grab();
+    rumble(e.source, 0.15, 12);
+  }
+  finger.entry = on ? e : null;
+  if (on) finger.last.copy(tip);
+}
+
 function updateTurn() {
   for (const e of [sources.left, sources.right]) {
     if (!e || !e.source) continue;
@@ -570,6 +633,7 @@ function updateTurn() {
       if (!near && !far) continue;
       Object.assign(turner, { entry: e, carry: near });
       turner.q.copy(f.q); turner.p.copy(f.p);
+      spin.rate = 0; // taken hold of, it stops where it is
       sfx.grab();
       rumble(e.source, 0.3, 25);
     }
@@ -637,22 +701,31 @@ function arrowUnder(e) {
   const h = panel.root.visible ? panel.rayHit(raycaster.ray) : null;
   return h ? h.arrow : -1;
 }
-// Dragging on the cube picks; dragging anywhere else turns it, as if rolling it under your hand.
+// Dragging on the cube picks; dragging anywhere else spins it, as if rolling it under your hand, and letting go of a
+// flick leaves it spinning, as a finger would in a headset.
 let orbit = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
-  if (mousePick(e)) { mouseDown = true; return; }
+  if (mousePick(e)) { mouseDown = true; spin.rate = 0; return; }
   const k = arrowUnder(e);
   if (k >= 0) { panel.press(k); return; }
-  orbit = { x: e.clientX, y: e.clientY };
+  orbit = { x: e.clientX, y: e.clientY, t: performance.now() };
+  spin.rate = 0;
   renderer.domElement.style.cursor = 'grabbing';
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (mouseDown) { mousePick(e); return; }
   if (orbit) {
-    const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y, len = Math.hypot(dx, dy);
-    orbit = { x: e.clientX, y: e.clientY };
-    if (len > 0) turnCubeBy(new THREE.Quaternion().setFromAxisAngle(v3(dy / len, dx / len, 0).applyQuaternion(camera.quaternion), len * 0.009));
+    const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y, len = Math.hypot(dx, dy), t = performance.now();
+    const gap = Math.max(0.008, (t - orbit.t) / 1000);
+    orbit = { x: e.clientX, y: e.clientY, t };
+    if (len > 0) {
+      // About the axis across the drag, in the camera's own space: the cube rolls the way the pointer goes.
+      const axis = v3(dy / len, dx / len, 0).applyQuaternion(camera.quaternion).normalize();
+      const angle = len * F.mouseSpin;
+      turnCubeBy(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+      keepSpinning(axis, angle / gap);
+    }
     return;
   }
   pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -698,6 +771,7 @@ function applyLook() {
   fitDesk();
   panel.applySettings();
   tray.applySettings();
+  toast.applySettings();
   document.documentElement.style.setProperty('--bg-inner', L.bgInner);
   document.documentElement.style.setProperty('--bg', L.bgOuter);
   built = { ...L };
@@ -717,7 +791,7 @@ if (new URLSearchParams(location.search).has('tune')) {
 }
 applyLook();
 // The panel paints its text on canvases, which can only use Inter once it has loaded: paint it again then.
-fontsReady().then(() => panel.applySettings());
+fontsReady().then(() => { panel.applySettings(); toast.applySettings(); });
 
 // ---- Session, loop -------------------------------------------------------------------------------------------------
 const button = XRButton.createButton(renderer, { optionalFeatures: ['hand-tracking', 'local-floor'] });
@@ -750,7 +824,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     colors: () => panel.drawing.colors.map((c) => c.rgb),
     filled: () => panel.drawing.areas.map((a) => a.hex || null),
     trace: null,
-    state: () => ({ frames, rgb: (grid ? grid.color : picked.color).map((v) => +v.toFixed(3)), num: panel.drawing.numberFor(grid ? grid.color : picked.color, PANEL.match), near: panel.drawing.nearest(grid ? grid.color : picked.color).slice(0, 2).map((x) => [x.c.n, +x.away.toFixed(3)]), mouseDown, idleFor: +idleFor.toFixed(2), grid: !!grid, shatter, dwellOn: panel.dwellOn, dwell: panel.dwell, lock: lock.visible, lockShow, at: panel.at, left: panel.drawing.colors.map((c) => panel.drawing.left(c.n)) })
+    state: () => ({ frames, spin: +spin.rate.toFixed(2), tip: panel.tipNow && panel.tipNow.line, rgb: (grid ? grid.color : picked.color).map((v) => +v.toFixed(3)), num: panel.drawing.numberFor(grid ? grid.color : picked.color, PANEL.match), near: panel.drawing.nearest(grid ? grid.color : picked.color).slice(0, 2).map((x) => [x.c.n, +x.away.toFixed(3)]), mouseDown, idleFor: +idleFor.toFixed(2), grid: !!grid, shatter, dwellOn: panel.dwellOn, dwell: panel.dwell, lock: lock.visible, lockShow, at: panel.at, left: panel.drawing.colors.map((c) => panel.drawing.left(c.n)) })
   };
 }
 
@@ -767,8 +841,10 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), inXR = renderer.xr.isPresenting;
   frames++;
   placePalette(dt, inXR);
+  const xrCamera = inXR ? renderer.xr.getCamera() : null;
+  const eye = inXR ? xrCamera.getWorldPosition(new THREE.Vector3()) : camera.position.clone();
   if (inXR) {
-    const xrCamera = renderer.xr.getCamera(), eye = xrCamera.getWorldPosition(new THREE.Vector3()), inputs = panelInputs();
+    const inputs = panelInputs();
     updateTurn();
     panel.update(dt, {
       head: eye, headQuat: xrCamera.getWorldQuaternion(new THREE.Quaternion()),
@@ -781,17 +857,25 @@ renderer.setAnimationLoop(() => {
       pinchOn: F.pinchOn, pinchOff: F.pinchOff
     });
     updateRight(dt);
+    updateSpin(dt);
   } else {
     // In the browser: the drawing on the left, the cube on the right, the mouse for a hand.
     holding = touching = aiming = false;
+    finger.entry = null;
     tray.hide();
     panel.place(DESK.panel, camera.quaternion);
     panel.update(dt, {
-      head: camera.position.clone(), headQuat: camera.quaternion, inputs: [], busy: () => false,
+      head: eye, headQuat: camera.quaternion, inputs: [], busy: () => false,
       rgb: grid ? grid.color : picked.color, onTiles: !!grid && shatter === 1, picking: mouseDown, feel: null,
       pinchOn: F.pinchOn, pinchOff: F.pinchOff
     });
   }
+  // Every tip and every piece of news, over the cube where the eyes are, and never on the painting.
+  toast.say(panel.tipNow);
+  toast.update(dt, {
+    at: cube.getWorldPosition(new THREE.Vector3()), head: eye, scale: palette.scale.x,
+    headQuat: inXR ? xrCamera.getWorldQuaternion(new THREE.Quaternion()) : camera.quaternion
+  });
   const active = mouseDown || holding || touching || aiming;
   // Letting go counts once it has lasted a moment, so a fingertip lifting a hair off the cube doesn't take a tile
   // (or miss one) before the lock-in circle could fill.
@@ -802,6 +886,11 @@ renderer.setAnimationLoop(() => {
     sfx.close();
     commitGrid(take);
   }
+  // The spin: picking stops it; a hand on it keeps only what that hand is giving it just now, so slowing to a stop
+  // before letting go leaves it where it is; and with nothing on it, it coasts.
+  if (active) spin.rate = 0;
+  else if (turner.entry || finger.entry || orbit) spin.rate *= Math.exp(-F.spinGrip * dt);
+  else coast(dt);
   tileTicks(dt);
   animateRing(dt);
   updateLinger(dt, active);
