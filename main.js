@@ -98,8 +98,22 @@ let picked = new ColorCube(START, 0, true);
 const ringNormal = () => { const n = v3(0, 0, 0); n.setComponent(picked.axis, picked.high ? 1 : -1); return n; };
 let rollFrom = new THREE.Quaternion(), rollTo = new THREE.Quaternion(), roll = 1;
 
+// Turned by hand (grabbed in a headset, dragged round in the browser), the cube stays as it's put: from then on the
+// ring's face no longer rolls round to the hand.
+let handTurned = false;
+/** Turns the cube by this rotation, in the world, about its middle. */
+function turnCubeBy(worldTurn) {
+  const pw = palette.getWorldQuaternion(new THREE.Quaternion());
+  const cw = worldTurn.clone().multiply(pw.clone().multiply(cube.quaternion));
+  cube.quaternion.copy(pw.invert().multiply(cw)).normalize();
+  rollTo.copy(cube.quaternion);
+  roll = 1;
+  handTurned = true;
+}
+
 /** Stands the cube as `tilt` and `yaw` say, the ring's face in its slot. */
 function standCube() {
+  handTurned = false;
   DISPLAY = new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), -deg(L.tilt)).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), deg(L.yaw)));
   SLOT = v3(1, 0, 0).applyQuaternion(DISPLAY);
   rollTo = fromTo(ringNormal().applyQuaternion(DISPLAY), SLOT).multiply(DISPLAY);
@@ -109,6 +123,7 @@ function standCube() {
 
 /** The ring went onto another face: from where it is now, the cube turns the ring's face into its slot, and only that. */
 function turnTo() {
+  if (handTurned) return; // turned by hand, it stays as it was put
   rollFrom.copy(cube.quaternion);
   rollTo = fromTo(ringNormal().applyQuaternion(rollTo), SLOT).multiply(rollTo);
   roll = 0;
@@ -519,8 +534,47 @@ function panelInputs() {
     };
   });
 }
-/** The cube has this input (the right hand picking with it). */
-const cubeHas = (e) => e === sources.right && (holding || touching || aiming);
+/** The cube has this input (the right hand picking with it, or a hand turning it). */
+const cubeHas = (e) => (e === sources.right && (holding || touching || aiming)) || turner.entry === e;
+
+// ---- Grabbing the cube --------------------------------------------------------------------------------------------
+// Take the cube as you would a real one and turn it in your fingers: the left hand's pinch at it, or either
+// controller's grip (squeeze) at it, turns it with the hand and carries it (and the tray it floats over) along. A
+// controller pointing at it from further off turns it without carrying it. The right hand's pinch is for picking.
+const turner = { entry: null, q: new THREE.Quaternion(), p: new THREE.Vector3(), carry: false };
+function grabFrame(e) {
+  if (e.source.hand) {
+    if (e === sources.right) return null;
+    const thumb = joint(e, 'thumb-tip'), index = joint(e, 'index-finger-tip'), wrist = e.hand.joints.wrist;
+    if (!thumb || !index || !wrist) return null;
+    const gap = thumb.distanceTo(index);
+    e.turnPinch = e.turnPinch ? e.selecting || gap < F.pinchOff : e.selecting || gap < F.pinchOn;
+    return { closed: e.turnPinch, p: thumb.clone().lerp(index, 0.5), q: wrist.getWorldQuaternion(new THREE.Quaternion()), ray: null };
+  }
+  if (!e.grip.visible) return null;
+  const ray = e.controller.visible ? { origin: e.controller.getWorldPosition(v3()), direction: v3(0, 0, -1).applyQuaternion(e.controller.getWorldQuaternion(new THREE.Quaternion())) } : null;
+  return { closed: !!e.squeezing, p: e.grip.getWorldPosition(v3()), q: e.grip.getWorldQuaternion(new THREE.Quaternion()), ray };
+}
+function updateTurn() {
+  for (const e of [sources.left, sources.right]) {
+    if (!e || !e.source) continue;
+    const f = grabFrame(e), fresh = !!f && f.closed && !e.wasClosed;
+    e.wasClosed = !!f && f.closed;
+    if (turner.entry === e) {
+      if (!f || !f.closed) { turner.entry = null; sfx.drop(); continue; }
+      turnCubeBy(f.q.clone().multiply(turner.q.clone().invert()));
+      if (turner.carry) tray.root.position.add(f.p.clone().sub(turner.p));
+      turner.q.copy(f.q); turner.p.copy(f.p);
+    } else if (!turner.entry && fresh && !panel.uses(e) && !tray.uses(e)) {
+      const near = boxDistance(f.p) <= F.grabCube * palette.scale.x, far = !near && f.ray && hit(f.ray.origin, f.ray.direction);
+      if (!near && !far) continue;
+      Object.assign(turner, { entry: e, carry: near });
+      turner.q.copy(f.q); turner.p.copy(f.p);
+      sfx.grab();
+      rumble(e.source, 0.3, 25);
+    }
+  }
+}
 
 // ---- In the browser -----------------------------------------------------------------------------------------------
 // Without a headset it all plays on the page: the drawing on the left and the cube, larger, on its right (or, on a
@@ -530,10 +584,10 @@ function fitDesk() {
   const tall = innerWidth / innerHeight < 1.1;
   const side = 0; // the page's text is a line in the corner: the scene has the screen
   if (tall) { DESK.panel.set(0, 0.12, 0); DESK.cube.set(0, -0.2, 0.04); DESK.look.set(0, -0.03, 0); }
-  else { DESK.panel.set(-0.19, 0.01, 0); DESK.cube.set(0.27, -0.01, 0.04); DESK.look.set(-0.045, -0.035, 0); }
+  else { DESK.panel.set(-0.13, 0.01, 0); DESK.cube.set(0.25, -0.01, 0.04); DESK.look.set(0, -0.035, 0); }
   // The ring's face is the cube's right side (the picking hand's, in a headset): turned toward the camera here.
   DESK.turn.setFromAxisAngle(v3(0, 1, 0), deg(tall ? -50 : -62));
-  const [w, h] = tall ? [0.64, 0.74] : [0.94, 0.5]; // what has to fit, in meters
+  const [w, h] = tall ? [0.64, 0.74] : [0.84, 0.5]; // what has to fit, in meters
   camera.fov = L.fov;
   camera.aspect = innerWidth / innerHeight;
   const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), room = (innerWidth - side) / innerWidth;
@@ -583,18 +637,29 @@ function arrowUnder(e) {
   const h = panel.root.visible ? panel.rayHit(raycaster.ray) : null;
   return h ? h.arrow : -1;
 }
+// Dragging on the cube picks; dragging anywhere else turns it, as if rolling it under your hand.
+let orbit = null;
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (mousePick(e)) { mouseDown = true; try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } return; }
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
+  if (mousePick(e)) { mouseDown = true; return; }
   const k = arrowUnder(e);
-  if (k >= 0) panel.press(k);
+  if (k >= 0) { panel.press(k); return; }
+  orbit = { x: e.clientX, y: e.clientY };
+  renderer.domElement.style.cursor = 'grabbing';
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (mouseDown) { mousePick(e); return; }
+  if (orbit) {
+    const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y, len = Math.hypot(dx, dy);
+    orbit = { x: e.clientX, y: e.clientY };
+    if (len > 0) turnCubeBy(new THREE.Quaternion().setFromAxisAngle(v3(dy / len, dx / len, 0).applyQuaternion(camera.quaternion), len * 0.009));
+    return;
+  }
   pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  renderer.domElement.style.cursor = raycaster.intersectObject(cube, false).length ? 'crosshair' : arrowUnder(e) >= 0 ? 'pointer' : '';
+  renderer.domElement.style.cursor = raycaster.intersectObject(cube, false).length ? 'crosshair' : arrowUnder(e) >= 0 ? 'pointer' : 'grab';
 });
-addEventListener('pointerup', () => { mouseDown = false; panel.press(-1); });
+addEventListener('pointerup', () => { mouseDown = false; orbit = null; panel.press(-1); renderer.domElement.style.cursor = ''; });
 
 // ---- Applying the settings -----------------------------------------------------------------------------------------
 // Most settings are read where they're used, every frame. These need the scene rebuilt, and only when they change.
@@ -682,6 +747,8 @@ if (new URLSearchParams(location.search).has('debug')) {
     hold(rgb) { pickAt(rgb.map(clamp01)); mouseDown = true; },
     release() { mouseDown = false; },
     next() { panel.step(1); },
+    colors: () => panel.drawing.colors.map((c) => c.rgb),
+    filled: () => panel.drawing.areas.map((a) => a.hex || null),
     trace: null,
     state: () => ({ frames, rgb: (grid ? grid.color : picked.color).map((v) => +v.toFixed(3)), num: panel.drawing.numberFor(grid ? grid.color : picked.color, PANEL.match), near: panel.drawing.nearest(grid ? grid.color : picked.color).slice(0, 2).map((x) => [x.c.n, +x.away.toFixed(3)]), mouseDown, idleFor: +idleFor.toFixed(2), grid: !!grid, shatter, dwellOn: panel.dwellOn, dwell: panel.dwell, lock: lock.visible, lockShow, at: panel.at, left: panel.drawing.colors.map((c) => panel.drawing.left(c.n)) })
   };
@@ -702,6 +769,7 @@ renderer.setAnimationLoop(() => {
   placePalette(dt, inXR);
   if (inXR) {
     const xrCamera = renderer.xr.getCamera(), eye = xrCamera.getWorldPosition(new THREE.Vector3()), inputs = panelInputs();
+    updateTurn();
     panel.update(dt, {
       head: eye, headQuat: xrCamera.getWorldQuaternion(new THREE.Quaternion()),
       inputs, busy: (e) => cubeHas(e) || tray.uses(e), rgb: grid ? grid.color : picked.color, onTiles: !!grid && shatter === 1,

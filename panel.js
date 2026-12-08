@@ -1,17 +1,19 @@
-// A color-by-number drawing in front of you, with frosted-glass slabs round it: over the drawing, the number to pick
-// on the cube now; down its right, the legend — every number and the color it stands for; at the drawing's bottom
-// corners, arrows for the drawing before and after.
+// A painting to color in by number, in front of you, and one frosted-glass slab over it: the banner, with the number
+// to pick on the cube now, the color you hold beside it, what to do, and the arrows to the painting before and after.
+// Everything else is the painting.
 //
 // Nothing is touched to color it in. Pick a number's color on the cube, hold still till the face parts into tiles, and
-// hold that number's tile a moment, or let go on it: every area with that number floods with it. The whole face only
-// shows the color. Only the arrows are pressed: with a fingertip, or by pointing and pulling the trigger.
+// hold that number's tile a moment, or let go on it: every area with that number floods with the color you picked.
+// As it fills, the glass under it turns matte. Only the arrows are pressed: with a fingertip, or by pointing and
+// pulling the trigger.
 //
 // Everything answers: the banner says what to do next, and pops when a number goes in or shakes when a color isn't
-// one; the legend's row flashes; sparks fly off each area as it fills, and confetti when the drawing is done; and
-// each of those has its sound, and a pulse on a controller (sfx.js).
+// one; sparks fly off each area as it fills, and confetti when the painting is done; and each of those has its sound,
+// and a pulse on a controller (sfx.js).
 //
 // A frosted frame runs round it all: pinch it, grip it, or point at it and pull the trigger to carry the lot. One hand
-// carries it, turning it to face you; two move, turn and scale it. It opens at PANEL.openScale of its full size.
+// carries it; two move, turn and scale it. Wherever it is, it turns to face you, tilting up or down to. It opens at
+// PANEL.openScale of its full size.
 import * as THREE from 'three';
 import { PANEL as P } from './settings.js';
 import { Slab, PX, px, roundRect, roundedShape, glassMaterial, INK, inkOn } from './slab.js';
@@ -73,7 +75,8 @@ class Sparks {
 }
 const ART_HZ = 32;      // and no faster than this while they do
 const BP = 0.011;       // the banner's padding
-const YOURS = 0.052;    // and the width of the column on its right that shows the color you hold
+const YOURS = 0.026;    // the width of the chip beside the number's badge that shows the color you hold
+const toHex = (rgb) => '#' + new THREE.Color().setRGB(...rgb, THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace);
 
 export class Panel {
   constructor(scene) {
@@ -102,18 +105,15 @@ export class Panel {
     this.drawMesh.renderOrder = 0;
     this.art.add(this.drawMesh);
 
-    // The slabs: the banner over the drawing, the legend down its right, an arrow at each bottom corner.
+    // The one slab, over the drawing, and the arrows lying on its right end.
     this.banner = new Slab(this.sheet);
-    this.legend = new Slab(this.sheet);
-    this.arrows = [new Slab(this.sheet, { corner: 0.01 }), new Slab(this.sheet, { corner: 0.01 })];
+    this.arrows = [new Slab(this.banner.group, { corner: 0.008, band: 0.008 }), new Slab(this.banner.group, { corner: 0.008, band: 0.008 })];
 
-    // The two live things on the banner: the color you hold just now, and how long you have held a number's color.
-    this.yours = new THREE.Mesh(new THREE.ShapeGeometry(roundedShape(YOURS / 2, 0.014, 0.006)), new THREE.MeshBasicMaterial());
+    // The live thing on the banner: the color you hold just now, beside the number's.
+    this.yours = new THREE.Mesh(new THREE.ShapeGeometry(roundedShape(YOURS / 2, (P.bannerHeight - 2 * BP) / 2, 0.008)), new THREE.MeshBasicMaterial());
     this.yours.position.z = 0.0012;
     this.banner.group.add(this.yours);
-    this.bar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), new THREE.MeshBasicMaterial({ color: 0xf8f4ec }));
-    this.bar.position.z = 0.0012;
-    this.banner.group.add(this.bar);
+    this.matte = 0;     // how matte the drawing's glass has turned, as it's colored in
 
     // The frame: frosted glass round it all, kept at its real size whatever the drawing's.
     this.frameMaterial = glassMaterial();
@@ -138,8 +138,6 @@ export class Panel {
     this.note = null;       // a passing message on the banner: { n, line, kind, t } (t: seconds left)
     this.popT = 9;          // seconds since a number went in (the banner pops)
     this.shakeT = 9;        // since a color that isn't a number (the banner shakes)
-    this.flashN = 0;        // the legend row lit up, and for how much longer
-    this.flashT = 0;
     this.pops = 0;          // areas that have started flooding since the last number went in
     this.celebrate = 0;     // counting down to the confetti
     this.tookHere = false;  // a number went in since the tiles opened (letting go then takes nothing more)
@@ -160,34 +158,33 @@ export class Panel {
   // ---- Where everything sits ---------------------------------------------------------------------------------------
   /** Lays the drawing and its slabs out, in the sheet's own space (meters, before the sheet's scale). */
   layout() {
-    const W = P.width, H = P.height, BH = P.bannerHeight, LW = P.legendWidth, G = P.gap;
-    this.TW = W + G + LW;
+    const W = P.width, H = P.height, BH = P.bannerHeight, G = P.gap;
+    this.TW = W;
     this.TH = BH + G + H;
-    const ax = -this.TW / 2 + W / 2, ay = -this.TH / 2 + H / 2;
 
-    this.art.position.set(ax, ay, 0);
+    this.art.position.set(0, -this.TH / 2 + H / 2, 0);
     this.drawMesh.scale.set(W, H, 1);
     this.pane.size(W, H);
     const aw = Math.round(W * ART_PX), ah = Math.round(H * ART_PX);
     if (this.draw.width !== aw || this.draw.height !== ah) { this.draw.width = aw; this.draw.height = ah; }
 
     this.banner.size(W, BH);
-    this.bannerAt = [ax, this.TH / 2 - BH / 2];
+    this.bannerAt = [0, this.TH / 2 - BH / 2];
     this.banner.place(...this.bannerAt);
-    this.yours.position.set(W / 2 - BP - YOURS / 2, BH / 2 - 0.046, 0.0012);
-    this.barAt = [W / 2 - BP - YOURS, BH / 2 - 0.069];
-    this.bar.position.set(this.barAt[0], this.barAt[1], 0.0012);
+    if (this.yours.geometry.parameters?.shapes) { // its height follows the banner's
+      this.yours.geometry.dispose();
+      this.yours.geometry = new THREE.ShapeGeometry(roundedShape(YOURS / 2, (BH - 2 * BP) / 2, 0.008));
+    }
+    this.yours.position.set(-W / 2 + BP + (BH - 2 * BP) + 0.008 + YOURS / 2, 0, 0.0012);
 
-    this.legend.size(LW, this.TH);
-    this.legend.place(this.TW / 2 - LW / 2, 0);
-
-    const dx = W / 2 - P.arrowWidth / 2 - P.arrowInset, dy = -H / 2 + P.arrowHeight / 2 + P.arrowInset;
+    // The arrows, in the banner's own space; their rectangles for pressing in the sheet's.
+    const aW = P.arrowWidth, aH = Math.min(P.arrowHeight, BH - 2 * BP);
     this.rects = { arrows: [] };
     this.arrows.forEach((slab, k) => {
-      const x = ax + (k ? dx : -dx), y = ay + dy;
-      slab.size(P.arrowWidth, P.arrowHeight);
-      slab.place(x, y, P.arrowLift);
-      this.rects.arrows.push({ x, y, w: P.arrowWidth, h: P.arrowHeight });
+      const x = W / 2 - BP - aW / 2 - (k ? 0 : aW + 0.006);
+      slab.size(aW, aH);
+      slab.place(x, 0, P.arrowLift);
+      this.rects.arrows.push({ x: this.bannerAt[0] + x, y: this.bannerAt[1], w: aW, h: aH });
     });
   }
 
@@ -199,7 +196,6 @@ export class Panel {
     this.paintArt();
     this.bannerKey = null;
     this.syncBanner();
-    this.paintLegend();
     this.paintArrows();
   }
 
@@ -219,15 +215,20 @@ export class Panel {
     this.pointerArrow = k;
   }
 
-  /** Straight ahead of the head, a little below the eyes, leaning back toward them. */
+  /** Straight ahead of the head, a little below the eyes, facing them. */
   open(head, headQuat) {
     const forward = v3(0, 0, -1).applyQuaternion(headQuat).setY(0);
     if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
     forward.normalize();
     this.root.position.copy(head).addScaledVector(forward, P.distance).add(v3(0, -P.below, 0));
-    const yaw = new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(-forward.x, -forward.z));
-    this.root.quaternion.copy(yaw).multiply(new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), -THREE.MathUtils.degToRad(P.lean)));
+    this.root.quaternion.copy(this.facing(head));
     this.opened = true;
+  }
+
+  /** The way it faces the head from where it is: its face square on to the eyes, upright, tilted up or down to them. */
+  facing(head) {
+    const m = new THREE.Matrix4().lookAt(head, this.root.position, UP);
+    return new THREE.Quaternion().setFromRotationMatrix(m);
   }
 
   // ---- Painting ----------------------------------------------------------------------------------------------------
@@ -254,7 +255,7 @@ export class Panel {
       if (m && !onTiles) return { n: m, line: `${m} IS HERE — HOLD STILL FOR THE TILES`, kind: 'hint' };
       return this.guide(rgb);
     }
-    return { n: d.target, line: `NOW PICK NUMBER ${d.target} ON THE CUBE`, kind: '' };
+    return { n: d.target, line: `${d.name} · ${d.credit.replace(/^After /, '')}`.toUpperCase(), kind: '' }; // at rest: whose it is
   }
 
   /** Off every number: which one it seems to be going for, how far off it is, and which way to move. */
@@ -266,14 +267,6 @@ export class Panel {
     }
     const lead = nd.how === 'ALMOST' ? `ALMOST ${n}` : nd.how === 'CLOSE' ? `CLOSE TO ${n}` : `FAR FROM ${n}`;
     return { n, line: `${lead} — GO ${nd.go.join(' & ')}`, kind: 'hint' };
-  }
-
-  /** How near the color is to the number it's going for, 0 (far) to 1 (on it), for the bar under "yours". */
-  nearness(rgb) {
-    const d = this.drawing;
-    if (!d.target) return 0;
-    const n = d.aimedAt(rgb, P.match * 2.6);
-    return Math.max(0, Math.min(1, 1 - (apart(rgb, d.color(n).rgb) - P.match) / (P.match * 2)));
   }
 
   /** Repaints the banner when what it says changed. */
@@ -292,7 +285,10 @@ export class Panel {
   /** A message on the banner for a moment (PANEL.note seconds). */
   tell(note) { this.note = { ...note, t: P.note }; }
 
-  /** The slab over the drawing: a number, what to do about it, and room for the color you hold. */
+  /**
+   * The slab over the drawing: the number to pick on its badge, a bed for the chip of the color you hold beside it,
+   * what to do about it over the color's name, and the arrows (slabs of their own) at its right end.
+   */
   paintBanner({ n = this.drawing.target, line = '', kind = '' } = {}) {
     const d = this.drawing, W = P.width, BH = P.bannerHeight, c = n ? d.color(n) : null;
     this.banner.paint((ctx) => {
@@ -306,111 +302,32 @@ export class Panel {
       setType(ctx, 'display', PX);
       ctx.fillStyle = c ? inkOn(c.hex) : INK.text;
       ctx.fillText(c ? String(n) : '✓', u(BP + badge / 2), u(BP + badge / 2));
+      // The bed the chip of your color sits in.
+      const cx = BP + badge + 0.008;
+      roundRect(ctx, u(cx), u(BP), u(YOURS), u(badge), u(0.008));
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill();
 
-      const x = u(BP + badge + 0.016);
+      const x = u(cx + YOURS + 0.016), room = u(W - BP - 2 * P.arrowWidth - 0.006 - 0.016) - x;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       setType(ctx, 'label', PX);
       ctx.fillStyle = TONE[kind] || TONE[''];
-      const room = u(W - BP - YOURS - 0.014) - x, wideLine = ctx.measureText(line).width;
-      if (wideLine > room) setType(ctx, 'label', PX, room / wideLine); // a long hint shrinks to fit its line
-      ctx.fillText(line, x, u(0.031));
+      const wideLine = ctx.measureText(line).width;
+      if (wideLine > room) setType(ctx, 'label', PX, room / wideLine); // a long line shrinks to fit
+      ctx.fillText(line, x, u(0.033));
 
-      const title = c ? c.name : 'Done — the arrows bring another';
+      const title = c ? c.name : 'Done';
       setType(ctx, c ? 'title' : 'heading', PX);
       const wide = ctx.measureText(title).width;
       ctx.fillStyle = INK.text;
-      ctx.fillText(title, x, u(0.067));
+      ctx.fillText(title, x, u(0.069));
       if (c) {
         const k = d.left(n);
         setType(ctx, 'caption', PX);
         ctx.fillStyle = INK.dim;
-        ctx.fillText(k ? `${k} area${k === 1 ? '' : 's'}` : 'all in ✓', x + wide + u(0.013), u(0.067));
+        ctx.fillText(k ? `${k} area${k === 1 ? '' : 's'}` : 'all in ✓', x + wide + u(0.013), u(0.069));
       }
-
-      // The column on the right: a bed for the color you hold, and the track its dwell runs along.
-      const rx = W - BP - YOURS;
-      ctx.textAlign = 'center';
-      setType(ctx, 'label', PX);
-      ctx.fillStyle = INK.dim;
-      ctx.fillText('YOURS', u(rx + YOURS / 2), u(0.026));
-      roundRect(ctx, u(rx), u(0.032), u(YOURS), u(0.028), u(0.006));
-      ctx.fillStyle = 'rgba(0,0,0,0.3)';
-      ctx.fill();
-      roundRect(ctx, u(rx), u(0.066), u(YOURS), u(0.006), u(0.003));
-      ctx.fillStyle = INK.faint;
-      ctx.fill();
-    });
-  }
-
-  /** The slab down the right: this drawing's name, then every number, its color, and how much of it is left. */
-  paintLegend(flash = 0) {
-    const d = this.drawing, LW = P.legendWidth, TH = this.TH;
-    this.legend.paint((ctx) => {
-      const u = (m) => m * PX;
-      const pad = 0.014, sw = 0.036;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-      setType(ctx, 'label', PX);
-      ctx.fillStyle = INK.faint;
-      ctx.fillText('COLOR BY NUMBER', u(pad), u(0.028));
-      setType(ctx, 'heading', PX);
-      const wideName = ctx.measureText(d.name).width, roomName = u(LW - 2 * pad);
-      if (wideName > roomName) setType(ctx, 'heading', PX, roomName / wideName); // a long name, shrunk to fit
-      ctx.fillStyle = INK.text;
-      ctx.fillText(d.name, u(pad), u(0.058));
-      // A masterpiece credits the painting it's after, on a line of its own, shrunk to fit if it must.
-      let rule = 0.072;
-      if (d.credit) {
-        setType(ctx, 'caption', PX);
-        const wideCredit = ctx.measureText(d.credit).width, roomCredit = u(LW - 2 * pad);
-        if (wideCredit > roomCredit) setType(ctx, 'caption', PX, roomCredit / wideCredit);
-        ctx.fillStyle = INK.dim;
-        ctx.fillText(d.credit, u(pad), u(0.077));
-        rule = 0.089;
-      }
-      ctx.fillStyle = INK.edge;
-      ctx.fillRect(u(pad), u(rule), u(LW - 2 * pad), Math.max(1, u(0.0007)));
-
-      const above = rule + 0.016, foot = 0.058, room = TH - above - foot;
-      const pitch = Math.min(0.058, room / d.colors.length);
-      const top = above + (room - pitch * d.colors.length) * 0.35;   // a few colors sit a little below the rule
-      d.colors.forEach((c, i) => {
-        const y = top + i * pitch, mid = y + sw / 2, left = d.left(c.n);
-        if (c.n === flash) { // the number that just went in, lit up for a moment
-          roundRect(ctx, u(pad * 0.4), u(y - 0.006), u(LW - pad * 0.8), u(sw + 0.012), u(0.01));
-          // An outline only: a fill under the row would take its text below AA.
-          ctx.strokeStyle = TONE.good;
-          ctx.lineWidth = u(0.0012);
-          ctx.stroke();
-        }
-        roundRect(ctx, u(pad), u(y), u(sw), u(sw), u(0.008));
-        ctx.fillStyle = c.hex;
-        ctx.fill();
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        setType(ctx, 'body', PX);
-        ctx.font = ctx.font.replace(/^500/, '600'); // a numeral on a swatch: body size, a weight up
-        ctx.fillStyle = inkOn(c.hex);
-        ctx.fillText(String(c.n), u(pad + sw / 2), u(mid));
-
-        const tx = pad + sw + 0.012;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-        setType(ctx, 'body', PX);
-        ctx.fillStyle = left ? INK.text : INK.faint;
-        ctx.fillText(c.name, u(tx), u(mid - 0.001));
-        setType(ctx, 'caption', PX);
-        ctx.fillStyle = left ? INK.dim : INK.faint;
-        ctx.fillText(left ? `${left} left` : 'done ✓', u(tx), u(mid + 0.0165));
-      });
-
-      setType(ctx, 'caption', PX);
-      ctx.fillStyle = INK.dim;
-      ctx.fillText(`Drawing ${this.at + 1} of ${this.drawings.length}`, u(pad), u(TH - 0.034));
-      setType(ctx, 'caption', PX);
-      ctx.fillStyle = INK.faint;
-      ctx.fillText('the arrows change it', u(pad), u(TH - 0.015));
     });
   }
 
@@ -434,19 +351,17 @@ export class Panel {
     this.at = (this.at + delta + n) % n;
     this.dwellOn = this.dwelt = this.dwell = 0;
     this.note = null;
-    this.flashT = 0;
     sfx.charge(0);
     sfx.turn(delta);
     this.paintArt();
     this.syncBanner();
-    this.paintLegend();
   }
 
   // ---- Coloring in -------------------------------------------------------------------------------------------------
-  /** Number `n` goes in: its areas flood, and everything says so. */
-  take(n) {
+  /** Number `n` goes in, in the color it was picked as (`rgb`): its areas flood with it, and everything says so. */
+  take(n, rgb) {
     const d = this.drawing;
-    d.fill(n);
+    d.fill(n, toHex(rgb));
     this.tookHere = true;
     this.pops = 0;
     this.dwellOn = this.dwelt = this.dwell = 0;
@@ -454,14 +369,12 @@ export class Panel {
     sfx.fill(n);
     rumble(this.feel, 0.6, 60);
     this.popT = 0;
-    this.flashN = n; this.flashT = 0.9;
-    this.paintLegend(n);
     if (d.complete) {
       this.note = null;
       sfx.done();
       this.celebrate = P.flood * 0.8;
     } else this.tell({ n, line: `NUMBER ${n} IS IN — NICE!`, kind: 'good' });
-    if (this.onFill) this.onFill(d.color(n).rgb);
+    if (this.onFill) this.onFill(rgb);
   }
 
   /**
@@ -472,7 +385,7 @@ export class Panel {
     const d = this.drawing;
     if (!this.opened || this.tookHere || d.complete) return;
     const n = d.numberFor(rgb, P.match);
-    if (n) { this.take(n); return; }
+    if (n) { this.take(n, rgb); return; }
     const [first] = d.nearest(rgb);
     if (first && first.away <= P.match && !d.left(first.c.n)) {
       this.tell({ n: first.c.n, line: `${first.c.n} IS ALREADY COLORED IN`, kind: 'bad' });
@@ -660,7 +573,7 @@ export class Panel {
     }
     this.dwell = n ? Math.min(1, this.dwelt / P.dwell) : 0;
     sfx.charge(this.dwell);
-    if (n && this.dwelt >= P.dwell) this.take(n);
+    if (n && this.dwelt >= P.dwell) this.take(n, rgb);
     if (this.note && (this.note.t -= dt) <= 0) this.note = null;
     this.syncBanner({ onTiles, picking, rgb });
 
@@ -672,21 +585,18 @@ export class Panel {
       if (a.fill === 0) continue;
       sfx.pop(this.pops++);
       const at = this.areaPoint(a);
-      if (at) this.sparks.burst(at.x, at.y, [d.color(a.n).hex, '#ffffff'], { count: 9 });
+      if (at) this.sparks.burst(at.x, at.y, [a.hex, '#ffffff'], { count: 9 });
     }
     this.artWait = Math.min(this.artWait + dt, 1);
     if (this.artDirty && this.artWait >= 1 / ART_HZ) { this.paintArt(); this.artWait = 0; this.artDirty = false; }
 
     // The drawing done: confetti of all its colors, once the last areas have started to fill.
     if (this.celebrate > 0 && (this.celebrate -= dt) <= 0) {
-      const W = P.width, H = P.height, ax = this.art.position.x, ay = this.art.position.y, hexes = d.colors.map((c) => c.hex);
+      const W = P.width, H = P.height, ax = this.art.position.x, ay = this.art.position.y, hexes = [...new Set(d.areas.map((a) => a.hex))];
       for (let k = 0; k < 5; k++) this.sparks.burst(ax - W / 2 + (k + 0.5) * (W / 5), ay + H / 2, hexes, { count: 30, speed: 0.55, up: 0.35, size: 0.016, life: 1.8, gravity: 0.9, spread: W / 5 });
       rumble(feel, 0.8, 120);
     }
     this.sparks.update(dt);
-
-    // The legend's row for a number that just went in stays lit a moment.
-    if (this.flashT > 0 && (this.flashT -= dt) <= 0) this.paintLegend();
 
     // The banner pops when a number goes in and shakes when a color isn't one.
     this.popT += dt; this.shakeT += dt;
@@ -695,16 +605,9 @@ export class Panel {
     this.banner.group.scale.setScalar(pop);
     this.banner.group.position.x = this.bannerAt[0] + shake;
 
-    // The color you hold, swelling as you hold a number's, and how far along holding it you are.
+    // The color you hold, beside the number's, swelling a little as you hold a number's.
     this.yours.material.color.setRGB(...rgb, THREE.SRGBColorSpace);
-    this.yours.scale.setScalar(1 + 0.3 * this.dwell + 0.25 * Math.exp(-6 * this.popT));
-    // The bar: how long you've held a number's color, or else, while picking, how near you are to the one you're after.
-    const close = !this.dwell && picking ? this.nearness(rgb) : 0;
-    const fill = this.dwell || close;
-    this.bar.visible = fill > 0.02;
-    this.bar.material.color.set(this.dwell ? 0xf8f4ec : close > 0.8 ? 0xa6f0b4 : 0xffd27a);
-    this.bar.position.set(this.barAt[0], this.barAt[1], 0.0012);
-    this.bar.scale.set(YOURS * fill, 0.006, 1);
+    this.yours.scale.setScalar(1 + 0.12 * this.dwell + 0.15 * Math.exp(-6 * this.popT));
 
     // The frame: shown near, hidden far, held always.
     const held = this.grabs.size > 0;
@@ -722,9 +625,12 @@ export class Panel {
 
     const headSheet = headLocal.divideScalar(this.scale);
     this.pane.update(dt, false, headSheet.clone().sub(this.art.position));
+    // The glass under the drawing turns matte as it's colored in.
+    this.matte += (d.filled / d.areas.length - this.matte) * Math.min(1, dt / 0.6);
+    this.pane.material.uniforms.uMatte.value = this.matte;
     this.banner.update(dt, false, headSheet);
-    this.legend.update(dt, false, headSheet);
-    this.arrows.forEach((slab, k) => slab.update(dt, pressing.has(k), headSheet));
+    const headBanner = headSheet.clone().sub(this.banner.group.position);
+    this.arrows.forEach((slab, k) => slab.update(dt, pressing.has(k), headBanner));
   }
 
   /** The hands on it changed: each keeps the point it holds, and two hands start from where the panel is now. */
@@ -741,18 +647,14 @@ export class Panel {
     const byId = new Map(inputs.map((i) => [i.id, i]));
     const held = [...this.grabs].map(([id, g]) => [byId.get(id), g]).filter(([i]) => i);
     const root = this.root;
+    // Left where it is, it keeps turning to face you, slowly, wherever you go.
+    if (!held.length && head.distanceToSquared(root.position) > 1e-4) root.quaternion.slerp(this.facing(head), 1 - Math.exp(-dt / P.faceIdle));
 
     if (held.length === 1) {
       const [input, g] = held[0], p = this.handlePoint(input, g);
       if (!p || !g.local) return;
-      // Turns round the hand to face you, easing; its lean stays as it is.
-      const n = v3(0, 0, 1).applyQuaternion(root.quaternion), flat = Math.hypot(n.x, n.z);
-      const to = head.clone().sub(root.position);
-      if (flat > 0.1 && Math.hypot(to.x, to.z) > 0.05) {
-        let turn = Math.atan2(to.x, to.z) - Math.atan2(n.x, n.z);
-        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-        root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, turn * (1 - Math.exp(-dt / P.faceEase))));
-      }
+      // Turns round the hand to face you, easing, tilting up or down to you as well.
+      root.quaternion.slerp(this.facing(head), 1 - Math.exp(-dt / P.faceEase));
       // The point taken stays under the fingers.
       root.position.copy(p).sub(g.local.clone().applyQuaternion(root.quaternion));
     } else if (held.length >= 2) {

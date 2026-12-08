@@ -1,4 +1,4 @@
-// Frosted glass: the frame round the drawing, and the slabs the banner, the legend and the arrows are made of. A slab
+// Frosted glass: the frame round the drawing, and the slabs the banner and the arrows are made of. A slab
 // is a sheet of that glass with a canvas painted onto its face, so text and swatches sit in the glass itself.
 import * as THREE from 'three';
 import { PANEL as P } from './settings.js';
@@ -60,45 +60,65 @@ export function roundedShape(hw, hh, r) {
 }
 
 /**
- * Frosted glass: milky and clouded, with a fine grain like sandblasting, lit a little from above, brighter toward its
- * cut edge, and with a sheen that drifts across as you move. `uInner` is where its edge band starts and `uBand` how
- * wide that band is, both in the mesh's own space; `uCam` is the head there. `uFrost` is how grainy and clouded it is.
+ * Frosted glass: milky and clouded, with a fine grain like sandblasting, lit a little from above, and its cut edge
+ * bevelled, catching two lights as specular glints that slide along it as you move, brighter at a glancing angle.
+ * `uInner` is where its edge band starts and `uBand` how wide that band is, both in the mesh's own space; `uCam` is
+ * the head there. `uFrost` is how grainy and clouded it is. `uMatte`, 0 to 1, takes it from glass to a matte ground,
+ * like gesso: no glints, no sheen, and more solid.
  */
 export function glassMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
       uInner: { value: new THREE.Vector2() }, uBand: { value: P.band }, uShow: { value: 0 }, uHeld: { value: 0 },
-      uGlass: { value: P.glass }, uFrost: { value: P.frost }, uCam: { value: v3() }
+      uGlass: { value: P.glass }, uFrost: { value: P.frost }, uCam: { value: v3() }, uMatte: { value: 0 }
     },
     vertexShader: `varying vec3 vLocal; void main() { vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform vec2 uInner; uniform float uBand, uShow, uHeld, uGlass, uFrost; uniform vec3 uCam; varying vec3 vLocal;
+      uniform vec2 uInner; uniform float uBand, uShow, uHeld, uGlass, uFrost, uMatte; uniform vec3 uCam; varying vec3 vLocal;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main() {
         vec2 a = abs(vLocal.xy), p = vLocal.xy;
-        float t = clamp(max(a.x - uInner.x, a.y - uInner.y) / uBand, 0.0, 1.0);   // 0 inside, 1 at the outer edge
+        vec2 out2 = max(a - uInner, 0.0);
+        float t = clamp(length(out2) / uBand, 0.0, 1.0);                         // 0 inside the band, 1 at the outer edge
         float cloud = 0.5 * noise(p * 90.0) + 0.3 * noise(p * 260.0 + 7.0) + 0.2 * noise(p * 420.0 + 3.0);
         float grain = hash(floor(p * 900.0)) - 0.5;                              // the sandblasted sparkle
         float lit = 0.5 + 0.5 * clamp(vLocal.y / (uInner.y + uBand), -1.0, 1.0);   // a little brighter at the top
         float body = uGlass * (1.0 + uHeld * 0.6) * (1.0 - 0.5 * uFrost + uFrost * cloud) * (0.85 + 0.3 * lit);
         body += uGlass * uFrost * grain * 0.5;
-        float glow = pow(t, 2.5) * 0.12;                                          // brighter toward the cut edge
-        float line = smoothstep(0.88, 0.95, t) * 0.3;                             // the white line round it
+
+        // The bevel: across the band the surface turns outward, so the edge catches the lights.
+        vec2 dir = length(out2) > 0.0 ? normalize(out2) * sign(p) : vec2(0.0);
+        vec3 n = normalize(vec3(dir * t * 1.6, 1.0));
         vec3 v = normalize(uCam - vLocal);
+        vec3 r = reflect(-v, n);
+        float spec = pow(max(dot(r, normalize(vec3(-0.35, 0.85, 0.6))), 0.0), 40.0)
+                   + 0.6 * pow(max(dot(r, normalize(vec3(0.7, -0.25, 0.65))), 0.0), 28.0);
+        spec *= smoothstep(0.35, 0.95, t);
+        float fresnel = pow(1.0 - clamp(v.z, 0.0, 1.0), 3.0) * 0.18;              // brighter seen edge-on
+        float line = smoothstep(0.86, 0.96, t) * 0.32;                            // the bright line of the cut edge
         float u = (vLocal.x + vLocal.y) / (uInner.x + uInner.y + 2.0 * uBand);
-        float sheen = exp(-pow((u - dot(v.xy, vec2(1.2))) * 4.0, 2.0)) * 0.1;      // drifts across as the head moves
-        vec3 tint = mix(vec3(0.93, 0.95, 1.0), vec3(1.0), lit * 0.5);
-        gl_FragColor = vec4(tint, clamp(body + glow + line + sheen, 0.0, 0.95) * uShow);
+        float sheen = exp(-pow((u - dot(v.xy, vec2(1.2))) * 4.0, 2.0)) * 0.08;      // drifts across as the head moves
+        float shine = (spec * 0.9 + fresnel + line + sheen + pow(t, 2.5) * 0.1) * (1.0 - uMatte);
+
+        // Matte: a warm grey ground with the tooth of gesso, more solid the more it's colored in.
+        float tooth = noise(p * 1400.0) * 0.5 + hash(floor(p * 1800.0)) * 0.5 - 0.5;
+        float ground = uMatte * (0.5 + 0.06 * tooth);
+        vec3 glassTint = mix(vec3(0.93, 0.95, 1.0), vec3(1.0), lit * 0.5);
+        vec3 matteTint = vec3(0.34, 0.32, 0.30) * (1.0 + 0.12 * tooth);
+        float alpha = clamp(body * (1.0 - uMatte) + ground + shine, 0.0, 0.97);
+        vec3 base = mix(glassTint, matteTint, clamp(ground / max(alpha, 1e-3), 0.0, 1.0));
+        vec3 color = mix(base, vec3(1.0), clamp(spec * 0.9 * (1.0 - uMatte) / max(alpha, 1e-3), 0.0, 1.0));
+        gl_FragColor = vec4(color, alpha * uShow);
       }`
   });
 }
 
 /** The wash behind a slab's ink: over its face, short of a thin rim where the frosted glass shows. */
 export function scrim(ctx, w, h, radius = 0.012) {
-  const line = Math.max(1, px(0.0008)), rim = px(0.0035), r = Math.max(1, px(radius) - rim);
+  const line = Math.max(1, px(0.0008)), rim = px(0.005), r = Math.max(1, px(radius) - rim);
   roundRect(ctx, rim + line / 2, rim + line / 2, w - 2 * rim - line, h - 2 * rim - line, r);
   ctx.fillStyle = INK.scrim();
   ctx.fill();

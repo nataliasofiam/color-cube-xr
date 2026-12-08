@@ -1,30 +1,14 @@
-// The drawings to color in by number. Each lives in its own 140 by 100 frame as a list of areas, every area carrying
-// the number of the color it wants. Three simple ones come first, then a series of masterpieces, each busier than the
-// last: our own drawings after paintings in the public domain, each crediting the painting it's after.
+// The drawings to color in by number: masterpieces in the public domain, each with more areas than the one before,
+// generated from scans of the paintings by tools/paint-by-number.mjs into paintings.js. Each lives in its own frame
+// (box) as a list of areas, every area carrying the number of the color it wants, and credits the painting.
 //
 // Two rules hold for every drawing, and art.test.mjs keeps them: each of its colors is on the cube's surface, where one
 // channel is 0 or 1, so each of them can actually be picked; and picking any one of them exactly is always read as
-// that one. A pick counts for the nearest number within a generous distance, as long as it is clearly nearer that one
+// that one. A pick counts for the nearest number within a set distance (PANEL.match), as long as it is clearly nearer that one
 // than any other (PANEL.margin), so a hand needn't be exact and a color between two numbers is neither.
 import { PANEL as P } from './settings.js';
 import { FONT } from './type.js';
 import { PAINTINGS } from './paintings.js';
-
-const COLORS = {
-  sky:   ['#5bb8ff', 'Sky'],
-  deep:  ['#0b5fa0', 'Deep water'],
-  cream: ['#fff3d6', 'Cream'],
-  flame: ['#ff7a00', 'Flame'],
-  rust:  ['#a62800', 'Rust'],
-  sun:   ['#ffd633', 'Sun'],
-  teal:  ['#00a88f', 'Teal'],
-  petal: ['#ff8cba', 'Petal'],
-  plum:  ['#7a00a3', 'Plum'],
-  leaf:  ['#2fb300', 'Leaf'],
-  night: ['#13124d', 'Night'],
-  snow:  ['#ffffff', 'Snow'],
-  ice:   ['#00c2ff', 'Ice'],
-};
 
 export const hexRgb = (hex) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255);
 export const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -62,95 +46,34 @@ export function nudge(picked, goal, match) {
   }
   return { away, how, go, was };
 }
-const r2 = (v) => Math.round(v * 100) / 100;
 const smooth = (t) => t * t * (3 - 2 * t);
 
-// ---- Shapes, where a straight path is awkward to write out ---------------------------------------------------------
-/** A circle, as two half arcs. */
-const disc = (x, y, r) => `M${r2(x)} ${r2(y - r)}a${r} ${r} 0 1 0 0 ${r2(2 * r)}a${r} ${r} 0 1 0 0 ${r2(-2 * r)}Z`;
-
-/** A leaf shape from (cx, cy), `len` long toward `deg` (0 to the right, 90 down), `wid` out to each side. */
-const petal = (cx, cy, deg, len, wid) => {
-  const t = (deg * Math.PI) / 180, ux = Math.cos(t), uy = Math.sin(t);
-  const arm = (s) => `${r2(cx + ux * len * 0.42 - uy * wid * s)} ${r2(cy + uy * len * 0.42 + ux * wid * s)}`;
-  return `M${r2(cx)} ${r2(cy)}Q${arm(1)} ${r2(cx + ux * len)} ${r2(cy + uy * len)}Q${arm(-1)} ${r2(cx)} ${r2(cy)}Z`;
-};
-
-/** A ribbon of `n` humps `h` high, `w` across, starting at (x, y): a wave, or its reflection. */
-const wave = (x, y, w, h, n) => {
-  const s = w / n;
-  let d = `M${r2(x)} ${r2(y)}`;
-  for (let k = 0; k < n; k++) d += `q${r2(s / 2)} ${r2(-h)} ${r2(s)} 0`;
-  d += `v${r2(h * 0.85)}`;
-  for (let k = 0; k < n; k++) d += `q${r2(-s / 2)} ${r2(-h)} ${r2(-s)} 0`;
-  return `${d}Z`;
-};
-
-/** `count` petals round (cx, cy), taking the given numbers in turn, each numbered where it is widest. */
-const ring = (count, cx, cy, len, wid, numbers) => Array.from({ length: count }, (_, k) => {
-  const deg = (360 / count) * k - 90, t = (deg * Math.PI) / 180;
-  return { n: numbers[k % numbers.length], d: petal(cx, cy, deg, len, wid), at: [r2(cx + Math.cos(t) * len * 0.58), r2(cy + Math.sin(t) * len * 0.58)] };
-});
-
 // ---- The drawings --------------------------------------------------------------------------------------------------
-// Back to front: an area later in the list covers one before it. `at` is where its number goes, left off for a sliver
-// too small to hold one — it fills with the rest of its number anyway.
-export const DRAWINGS = [
-  {
-    name: 'Sailboat',
-    box: [140, 100],
-    colors: ['sky', 'deep', 'cream', 'flame', 'rust', 'sun'],
-    areas: [
-      { n: 1, d: 'M0 0H140V56H0Z', at: [20, 16] },
-      { n: 6, d: disc(114, 20, 12), at: [114, 20] },
-      { n: 2, d: 'M0 56H140V100H0Z', at: [70, 95] },
-      { n: 3, d: wave(10, 66, 50, 5, 3) },
-      { n: 3, d: wave(84, 64, 48, 5, 3) },
-      { n: 5, d: 'M68.5 15H71.5V78H68.5Z' },
-      { n: 3, d: 'M74 22V74H114Z', at: [89, 61] },
-      { n: 4, d: 'M65 26V74H36Z', at: [52, 63] },
-      { n: 5, d: 'M22 74H118L104 92Q70 96 36 92Z', at: [70, 85] },
-      { n: 6, d: 'M71.5 13L88 18L71.5 23Z' }
-    ]
-  },
-  {
-    name: 'Blossom',
-    box: [140, 100],
-    colors: ['teal', 'petal', 'plum', 'sun', 'leaf'],
-    areas: [
-      { n: 1, d: 'M0 0H140V100H0Z', at: [14, 13] },
-      { n: 5, d: 'M67 54Q63 78 59 100H73Q71 76 73 54Z', at: [66, 90] },
-      { n: 5, d: petal(63, 76, 172, 27, 10) },
-      { n: 5, d: petal(72, 84, 8, 27, 10) },
-      ...ring(8, 70, 42, 32, 14, [2, 3]),
-      { n: 4, d: disc(70, 42, 12), at: [70, 42] }
-    ]
-  },
-  {
-    name: 'Moonrise',
-    box: [140, 100],
-    colors: ['night', 'sun', 'plum', 'deep', 'snow', 'ice'],
-    areas: [
-      { n: 1, d: 'M0 0H140V64H0Z', at: [16, 14] },
-      { n: 5, d: disc(30, 11, 2) },
-      { n: 5, d: disc(62, 21, 1.8) },
-      { n: 5, d: disc(84, 9, 2) },
-      { n: 2, d: disc(104, 16, 12), at: [104, 16] },
-      { n: 3, d: 'M0 44Q22 26 44 44Q64 60 88 40Q114 20 140 42V64H0Z', at: [11, 55] },
-      { n: 4, d: 'M74 64L102 30L130 64Z', at: [104, 56] },
-      { n: 5, d: 'M102 30L112 42Q107 38 102 41Q97 38 92 42Z' },
-      { n: 4, d: 'M14 64L48 14L88 64Z', at: [48, 52] },
-      { n: 5, d: 'M48 14L62 32Q55 27 48 31Q41 27 34 32Z' },
-      { n: 6, d: 'M0 64H140V100H0Z', at: [18, 90] },
-      { n: 5, d: wave(12, 74, 50, 5, 3) },
-      { n: 5, d: wave(64, 86, 46, 5, 3) }
-    ]
-  },
+// Back to front: an area later in the list covers one before it. `at` is where its number goes, and `s` its size where
+// the drawing's own size of number wouldn't fit.
+export const DRAWINGS = PAINTINGS;
 
-  // ---- Masterpieces, each with more areas than the one before: generated from public-domain scans of the paintings
-  // by tools/paint-by-number.mjs, into paintings.js.
-  ...PAINTINGS
-];
+/**
+ * The grain of matte paint, as a pattern of light and dark specks a canvas pixel each (whatever the drawing's scale,
+ * `s`): the specks made once, the pattern once a painting.
+ */
+let grainCanvas = null;
+function grain(ctx, s) {
+  if (!grainCanvas) {
+    grainCanvas = document.createElement('canvas');
+    grainCanvas.width = grainCanvas.height = 128;
+    const g = grainCanvas.getContext('2d'), img = g.createImageData(128, 128);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = Math.random();
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v < 0.5 ? 0 : 255;
+      img.data[i + 3] = Math.round(Math.abs(v - 0.5) * 2 * 34);
+    }
+    g.putImageData(img, 0, 0);
+  }
+  const pattern = ctx.createPattern(grainCanvas, 'repeat');
+  pattern.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
+  return pattern;
+}
 
 /** One drawing, and how far it has been colored in. */
 export class Drawing {
@@ -160,10 +83,7 @@ export class Drawing {
     this.numberScale = numbers; // busier drawings write their area numbers smaller
     this.lineScale = lines;     // and draw their outlines finer
     this.box = box;
-    this.colors = colors.map((key, i) => {
-      const [hex, label] = Array.isArray(key) ? key : COLORS[key]; // a name in COLORS, or [hex, name] of its own
-      return { n: i + 1, hex, name: label, rgb: hexRgb(hex) };
-    });
+    this.colors = colors.map(([hex, name], i) => ({ n: i + 1, hex, name, rgb: hexRgb(hex) }));
     // `done` is set the moment a number is picked; `fill` is how far that area has flooded with its color since.
     this.areas = areas.map((a) => ({ ...a, done: false, fill: 0, wait: 0 }));
   }
@@ -198,11 +118,13 @@ export class Drawing {
   }
 
   /** Every area of this number takes its color, one after another. How many of them there were. */
-  fill(n) {
+  /** Number `n` goes in, in the color it was picked as (`hex`; its own color if none): its areas start to flood. */
+  fill(n, hex = this.color(n).hex) {
     let k = 0;
     for (const a of this.areas) {
       if (a.n !== n || a.done) continue;
       a.done = true;
+      a.hex = hex;
       a.wait = k * P.flood * P.floodStagger;
       k++;
     }
@@ -231,6 +153,7 @@ export class Drawing {
     const [bw, bh] = this.box, s = Math.min(w / bw, h / bh);
     ctx.setTransform(s, 0, 0, s, (w - bw * s) / 2, (h - bh * s) / 2);
     ctx.lineJoin = ctx.lineCap = 'round';
+    const tooth = this.areas.some((a) => a.fill > 0) ? grain(ctx, s) : null;
     for (const a of this.areas) {
       const path = (a.path ||= new Path2D(a.d));
       ctx.globalAlpha = 1;
@@ -239,7 +162,11 @@ export class Drawing {
       ctx.globalCompositeOperation = 'source-over';
       if (a.fill > 0) {
         ctx.globalAlpha = smooth(a.fill);
-        ctx.fillStyle = this.color(a.n).hex;
+        ctx.fillStyle = a.hex || this.color(a.n).hex;
+        ctx.fill(path);
+        // Paint, not glass: a fine grain over it, so a filled area reads as matte.
+        ctx.globalAlpha = smooth(a.fill);
+        ctx.fillStyle = tooth;
         ctx.fill(path);
         ctx.globalAlpha = 1;
       }

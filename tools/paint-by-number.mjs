@@ -12,7 +12,7 @@
 //     out fewest areas first.
 //  4. Each area's outline is traced round the outside (its holes are other areas, drawn after it on top), grown a
 //     hair so neighbors overlap instead of leaving glass between them, simplified and smoothed. Its number goes at
-//     the point furthest inside it, as big as fits there, and not at all where it can't be read.
+//     the point furthest inside it, as big as fits there.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { apart } from '../art.js';
@@ -25,7 +25,7 @@ const PAINTINGS = [
 ].map((p) => ({ numbers: 0.62, lines: 0.6, ...p })); // numbers and outlines a little finer than the hand-drawn ones
 
 const BOX_W = 140;      // drawings are this wide in art.js's units, as the hand-drawn ones are
-const INSIDE = 0.12;    // how far under the cube's surface a color may be (art.test.mjs allows under 0.15)
+const INSIDE = 0.08;    // how far under the cube's surface a color may be (art.test.mjs allows under PANEL.match / 2)
 const SEPARATE = 0.27;  // how far apart any two colors are (art.test.mjs wants more than 0.24)
 const SMALLEST = 2.1;   // the smallest number worth writing, in box units
 
@@ -364,12 +364,8 @@ function simplify(pts, eps) {
   return [...one.slice(0, -1), ...two.slice(0, -1)];
 }
 
-/**
- * The point furthest inside a patch, and how far that is (in pixels): where its number goes, and how big. With `h`,
- * not under the arrows in the drawing's bottom corners, if anywhere else in the patch will do.
- */
-const underArrow = (x, y, w, h) => y > h * 0.76 && (x < w * 0.17 || x > w * 0.83);
-function pole(p, w, h = 0) {
+/** The point furthest inside a patch, and how far that is (in pixels): where its number goes, and how big. */
+function pole(p, w) {
   const set = new Set(p.px);
   let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
   for (const i of p.px) { const x = i % w, y = (i - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -384,16 +380,13 @@ function pole(p, w, h = 0) {
     const i = y * bw + x; if (!d[i]) continue;
     d[i] = Math.min(d[i], at(x - 1, y) + 3, at(x, y - 1) + 3, at(x - 1, y - 1) + 4, at(x + 1, y - 1) + 4);
   }
-  let best = { x: 0, y: 0, r: -1 }, clear = { x: 0, y: 0, r: -1 };
+  let best = { x: 0, y: 0, r: -1 };
   for (let y = bh - 1; y >= 0; y--) for (let x = bw - 1; x >= 0; x--) {
     const i = y * bw + x; if (!d[i]) continue;
     d[i] = Math.min(d[i], at(x + 1, y) + 3, at(x, y + 1) + 3, at(x + 1, y + 1) + 4, at(x - 1, y + 1) + 4);
-    const X = x + x0 - 1 + 0.5, Y = y + y0 - 1 + 0.5;
-    if (d[i] / 3 > best.r) best = { x: X, y: Y, r: d[i] / 3 };
-    if (h && d[i] / 3 > clear.r && !underArrow(X, Y, w, h)) clear = { x: X, y: Y, r: d[i] / 3 };
+    if (d[i] / 3 > best.r) best = { x: x + x0 - 1 + 0.5, y: y + y0 - 1 + 0.5, r: d[i] / 3 };
   }
-  // Out from under the arrows, unless that leaves too little room for a number.
-  return h && clear.r >= Math.min(best.r, 2.5) ? clear : best;
+  return best;
 }
 
 // ---- Each painting ------------------------------------------------------------------------------------------------
@@ -434,7 +427,7 @@ for (const spec of PAINTINGS) {
     let loop = trace(mask);
     loop = simplify(loop, 0.75);
     const d = curve(loop.map(([x, y]) => [x * s, y * s]));
-    const c = pole(p, w, h);
+    const c = pole(p, w);
     const size = Math.min(numberSize, c.r * s * 1.7);
     const area = { n: number.get(p.color), d, filled: mask.m.reduce((k, v) => k + v, 0) };
     if (size >= SMALLEST) {

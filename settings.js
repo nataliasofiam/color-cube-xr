@@ -55,6 +55,7 @@ export const FEEL = {
   linger: 0.1,            // held still this long while picking, the face breaks into tiles
   reopen: 0.5,            // after sliding off the tiles, how long before they can open again
   rest: 0.12,             // the ring on a tile this long: that's the tile letting go takes
+  grabCube: 0.035,        // the left hand's pinch, or a controller's grip, this near the cube takes it to turn and carry
   letGo: 0.006,           // pinching, the fingers parting this much from their closest freezes the ring, to let go
   release: 0.12,          // and letting go counts once it has lasted this long
   lingerStill: 0.012,     // of the cube's size, the ring can drift and still be still
@@ -69,27 +70,24 @@ export const PANEL = {
   openScale: 0.72,        // of full size, how big it all opens
   distance: 0.55,         // straight ahead of you
   below: 0.12,            // under eye height
-  lean: 14,               // degrees it leans back toward you
-  artGlass: 0.06,         // the clear glass the drawing lies on: only its lines and colors are solid
+  artGlass: 0.08,         // the frosted glass the drawing lies on: only its lines and colors are solid; it turns matte as it's colored in
   line: '#f8f4ec',        // the outlines, light
   lineHalo: 'rgba(17,15,13,0.7)', // and a dark edge round them and the numbers, so they read on any background
   lineWidth: 0.55,        // of the drawing's own 140 units across, so about 2mm at full size
   numberInk: '#f8f4ec',   // light, on that dark edge
   numberSize: 7,          // likewise: the numbers in the areas, about 3cm at full size
 
-  match: 0.3,             // the cube's color this near a number's counts as that number
+  match: 0.2,             // the cube's color this near a number's counts as that number
   margin: 0.08,           // as long as it is at least this much nearer that number than any other
   dwell: 0.7,             // and held there this long (the circle round the ring fills), every area with that number takes it
   flood: 0.45,            // one area filling with its color
   floodStagger: 0.7,      // of that, how far apart the areas of a number start
 
-  bannerHeight: 0.09,     // the slab over the drawing: which number to pick now
-  legendWidth: 0.215,     // the slab down its right: every number and its color
-  gap: 0.016,             // between the drawing and the slabs
-  arrowWidth: 0.085,      // the slabs at the drawing's bottom corners: the drawing before and after
-  arrowHeight: 0.062,
-  arrowInset: 0.012,      // in from the drawing's left and right edges
-  arrowLift: 0.006,       // off the drawing's glass, so they read as a pane over it
+  bannerHeight: 0.09,     // the one slab, over the drawing: which number to pick now, and the arrows
+  gap: 0.016,             // between it and the drawing
+  arrowWidth: 0.042,      // the arrows at the banner's right end: the painting before and after
+  arrowHeight: 0.058,
+  arrowLift: 0.006,       // off the banner's glass, so they read as panes over it
   press: 0.008,           // a fingertip this close to an arrow presses it
   release: 0.022,         // and lifts off this far
 
@@ -97,15 +95,16 @@ export const PANEL = {
   thickness: 0.004,
   corner: 0.012,          // the frame's and the slabs' outer corners' rounding
   glass: 0.16,            // how milky the frame's frosted glass is
-  slabGlass: 0.26,        // and the slabs'
-  frost: 0.5,             // how grainy and clouded the frosting is
+  slabGlass: 0.3,         // and the slabs'
+  frost: 0.8,             // how grainy and clouded the frosting is
   scrim: 0.9,             // the dark wash behind the slabs' ink: at 0.9 their text is AA even against a white room
   showNear: 0.15,         // a hand or controller this close shows the frame
   hideFar: 0.2,           // and nothing within this hides it
   fade: 0.15,             // seconds to fade in or out
   grabHand: 0.03,         // a pinch this close to the frame takes it
   grabGrip: 0.1,          // a controller's grip this close
-  faceEase: 0.1,          // seconds: carried, it turns to face you, most of the way in about a quarter second
+  faceEase: 0.1,          // seconds: carried, it turns to face you (tilting up or down too), most of the way in a quarter second
+  faceIdle: 0.5,          // and left anywhere, it keeps turning to face you, more slowly
   deadZone: 4,            // degrees two hands turn before it does
   scaleMin: 0.2,          // two hands scale it, of its full size
   scaleMax: 1.2,
