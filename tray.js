@@ -19,7 +19,7 @@ export class Tray {
     this.tip = new THREE.Group();    // tipped toward you
     this.root.add(this.tip);
     // Clear frosted glass, no dark wash: it fades in only when a hand or a pointer comes near (`show`).
-    this.slab = new Slab(this.tip, { corner: 0.016, glass: () => P.glass, wash: false });
+    this.slab = new Slab(this.tip, { band: 0.005, corner: 0.01, glass: () => F.trayGlass, wash: false, thickness: () => F.trayThickness });
     this.show = 0;
     this.slab.group.rotation.x = -Math.PI / 2; // its face up; the canvas's bottom edge is the edge nearest you
     this.opened = false;
@@ -32,13 +32,14 @@ export class Tray {
   }
 
   applySettings() {
+    this.slab.w = 0; // cut anew: its thickness may have changed
     this.slab.size(F.trayWidth, F.trayDepth);
     this.tip.rotation.x = THREE.MathUtils.degToRad(F.trayTilt);
     // A handle along the near edge, to say it can be taken.
     this.slab.paint((ctx, w, h) => {
-      const bw = px(0.045), bh = px(0.005);
-      roundRect(ctx, w / 2 - bw / 2, h - px(0.012) - bh, bw, bh, bh / 2);
-      ctx.fillStyle = INK.dim;
+      const bw = px(0.028), bh = px(0.0025);
+      roundRect(ctx, w / 2 - bw / 2, h - px(0.008) - bh, bw, bh, bh / 2);
+      ctx.fillStyle = 'rgba(248,244,236,0.5)';
       ctx.fill();
     });
   }
@@ -71,7 +72,7 @@ export class Tray {
   distance(world) {
     const l = this.slab.group.worldToLocal(world.clone()), hw = F.trayWidth / 2, hh = F.trayDepth / 2;
     const across = Math.hypot(Math.max(0, Math.abs(l.x) - hw), Math.max(0, Math.abs(l.y) - hh));
-    const depth = l.z > 0 ? l.z : Math.max(0, -l.z - P.thickness);
+    const depth = l.z > 0 ? l.z : Math.max(0, -l.z - F.trayThickness);
     return Math.hypot(across, depth) * this.scale;
   }
 

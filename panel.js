@@ -145,6 +145,7 @@ export class Panel {
     this.tookHere = false;  // a number went in since the tiles opened (letting go then takes nothing more)
     this.wasOnTiles = false;
     this.feel = null;       // the cube's input, for a pulse
+    this.pointerArrow = -1; // the arrow the mouse is pressing, in the browser
     this.onFill = null;     // called with the color of a number that went in
 
     this.inputs = new Map();  // per input: pinch state, last button states, which arrow it presses
@@ -204,6 +205,19 @@ export class Panel {
 
   get halfW() { return (this.TW * this.scale) / 2; }
   get halfH() { return (this.TH * this.scale) / 2; }
+
+  /** Put at this point, facing this way (in the browser, facing the camera). */
+  place(position, quaternion) {
+    this.root.position.copy(position);
+    this.root.quaternion.copy(quaternion);
+    this.opened = true;
+  }
+
+  /** The mouse on an arrow (0 back, 1 on), or off them (-1). The drawing changes as it goes down. */
+  press(k) {
+    if (k >= 0 && this.pointerArrow !== k) { sfx.press(); this.step(k === 0 ? -1 : 1); }
+    this.pointerArrow = k;
+  }
 
   /** Straight ahead of the head, a little below the eyes, leaning back toward them. */
   open(head, headQuat) {
@@ -620,6 +634,7 @@ export class Panel {
     }
     for (const id of [...this.inputs.keys()]) if (!seen.has(id)) { this.inputs.delete(id); if (this.grabs.delete(id)) this.regrip(inputs); }
 
+    if (this.pointerArrow >= 0) pressing.add(this.pointerArrow);
     this.carry(dt, inputs, head);
     this.sheet.scale.setScalar(this.scale);
 

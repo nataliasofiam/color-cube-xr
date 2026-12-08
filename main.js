@@ -301,7 +301,7 @@ function animateRing(dt) {
   kickT += dt; burstT += dt;
   ring.scale.setScalar((1 + 0.15 * panel.dwell) * (1 + 0.35 * Math.exp(-12 * kickT)));
   // The lock-in circle: in while a number's color is held, out as soon as it isn't (or once it has gone in).
-  const holdingNumber = panel.dwellOn > 0 && renderer.xr.isPresenting;
+  const holdingNumber = panel.dwellOn > 0;
   lockShow += ((holdingNumber ? 1 : 0) - lockShow) * Math.min(1, dt / 0.08);
   lock.visible = lockShow > 0.01;
   if (lock.visible) {
@@ -331,7 +331,9 @@ panel.onFill = (rgb) => {
 const tileMatrix = new THREE.Matrix4(), tilePos = new THREE.Vector3(), tileScale = new THREE.Vector3(), tileTurn = new THREE.Quaternion(), tileTip = new THREE.Quaternion();
 function updateTiles(dt) {
   if (!shown) return;
-  shatter = shatterTo > shatter ? Math.min(1, shatter + dt / F.shatter) : Math.max(0, shatter - dt / F.shatter);
+  // Toward where it's going, and no further: once there it stays (the tiles count as open only at exactly 1).
+  if (shatterTo > shatter) shatter = Math.min(shatterTo, shatter + dt / F.shatter);
+  else if (shatterTo < shatter) shatter = Math.max(shatterTo, shatter - dt / F.shatter);
   if (shatter === 0 && shatterTo === 0) { // back together: the big cube again
     tiles.visible = body.visible = false;
     cubeMaterial.visible = true;
@@ -446,6 +448,7 @@ let pinching = false, holding = false, touching = false, aiming = false, closedG
 const last = new THREE.Vector3(), eased = new THREE.Vector3();
 
 function updateRight(dt) {
+  const touched = touching; // a fingertip already on the cube may stray a little further before it has let go
   touching = aiming = false;
   const e = sources.right;
   if (!e || !e.source) { holding = pinching = false; return; }
@@ -477,7 +480,7 @@ function updateRight(dt) {
         else if (picked.move(move.x, move.y, move.z)) turnTo();
       }
       showRing();
-    } else if (!pinching && boxDistance(index) <= F.touch) {
+    } else if (!pinching && boxDistance(index) <= (touched ? F.touch * 3 : F.touch)) {
       touching = true;
       if (grid) { pickAt(cubePoint(index).map(clamp01)); return; }
       // A fingertip on the cube: the ring eases toward where it touches on its face, and goes straight to another face.
@@ -519,10 +522,33 @@ function panelInputs() {
 /** The cube has this input (the right hand picking with it). */
 const cubeHas = (e) => e === sources.right && (holding || touching || aiming);
 
+// ---- In the browser -----------------------------------------------------------------------------------------------
+// Without a headset it all plays on the page: the drawing on the left and the cube, larger, on its right (or, on a
+// tall screen, the cube under the drawing), framed by the camera to fit.
+const DESK = { panel: v3(-0.17, 0, 0), cube: v3(0.24, -0.02, 0.04), cubeScale: 2.6, turn: new THREE.Quaternion(), look: v3() };
+function fitDesk() {
+  const tall = innerWidth / innerHeight < 1.1;
+  const side = 0; // the page's text is a line in the corner: the scene has the screen
+  if (tall) { DESK.panel.set(0, 0.12, 0); DESK.cube.set(0, -0.2, 0.04); DESK.look.set(0, -0.03, 0); }
+  else { DESK.panel.set(-0.19, 0.01, 0); DESK.cube.set(0.27, -0.01, 0.04); DESK.look.set(-0.045, -0.035, 0); }
+  // The ring's face is the cube's right side (the picking hand's, in a headset): turned toward the camera here.
+  DESK.turn.setFromAxisAngle(v3(0, 1, 0), deg(tall ? -50 : -62));
+  const [w, h] = tall ? [0.64, 0.74] : [0.94, 0.5]; // what has to fit, in meters
+  camera.fov = L.fov;
+  camera.aspect = innerWidth / innerHeight;
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), room = (innerWidth - side) / innerWidth;
+  const d = Math.max(h / 2 / half, w / 2 / (half * camera.aspect * room)) * 1.12; // a margin for the corner text
+  camera.position.set(DESK.look.x, DESK.look.y, d);
+  camera.lookAt(DESK.look);
+  if (side) camera.setViewOffset(innerWidth, innerHeight, -side / 2, 0, innerWidth, innerHeight);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+
 // ---- Where the palette goes --------------------------------------------------------------------------------------
 const head = new THREE.Vector3();
 function placePalette(dt, inXR) {
-  if (!inXR) { palette.position.set(0, 0, 0); palette.quaternion.identity(); palette.scale.setScalar(1); return; }
+  if (!inXR) { palette.position.copy(DESK.cube); palette.quaternion.copy(DESK.turn); palette.scale.setScalar(DESK.cubeScale); return; }
   const xrCamera = renderer.xr.getCamera();
   xrCamera.getWorldPosition(head);
   // It floats over the tray, its lowest corner just above the pane, wherever the tray has been carried.
@@ -550,12 +576,25 @@ function mousePick(e) {
   else if (grid) exitGrid(); // dragged off the cube
   return !!h;
 }
-renderer.domElement.addEventListener('pointerdown', (e) => { if (mousePick(e)) { mouseDown = true; renderer.domElement.setPointerCapture(e.pointerId); } });
-renderer.domElement.addEventListener('pointermove', (e) => {
-  if (mouseDown) mousePick(e);
-  else { pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); raycaster.setFromCamera(pointer, camera); renderer.domElement.style.cursor = raycaster.intersectObject(cube, false).length ? 'crosshair' : ''; }
+/** The arrow on the drawing under the mouse, or -1. */
+function arrowUnder(e) {
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const h = panel.root.visible ? panel.rayHit(raycaster.ray) : null;
+  return h ? h.arrow : -1;
+}
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (mousePick(e)) { mouseDown = true; try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ } return; }
+  const k = arrowUnder(e);
+  if (k >= 0) panel.press(k);
 });
-renderer.domElement.addEventListener('pointerup', () => { mouseDown = false; });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (mouseDown) { mousePick(e); return; }
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  renderer.domElement.style.cursor = raycaster.intersectObject(cube, false).length ? 'crosshair' : arrowUnder(e) >= 0 ? 'pointer' : '';
+});
+addEventListener('pointerup', () => { mouseDown = false; panel.press(-1); });
 
 // ---- Applying the settings -----------------------------------------------------------------------------------------
 // Most settings are read where they're used, every frame. These need the scene rebuilt, and only when they change.
@@ -591,10 +630,7 @@ function applyLook() {
   ring.material.opacity = L.ringOpacity;
   if (changed('roundness')) for (const m of [tiles, body, crumbs]) reshapeBlocks(m);
   if (changed('tilt', 'yaw')) standCube();
-  camera.fov = L.fov;
-  camera.position.set(0, L.height, L.distance);
-  camera.lookAt(0, 0, 0);
-  camera.updateProjectionMatrix();
+  fitDesk();
   panel.applySettings();
   tray.applySettings();
   document.documentElement.style.setProperty('--bg-inner', L.bgInner);
@@ -634,10 +670,21 @@ renderer.xr.addEventListener('sessionstart', () => {
 renderer.xr.addEventListener('sessionend', () => document.body.classList.remove('in-xr'));
 
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  fitDesk();
 });
+
+let idleFor = 0, frames = 0;
+
+// ?debug: a hook for scripted checks (holding the cube on an exact color, as a still mouse would, and letting go).
+if (new URLSearchParams(location.search).has('debug')) {
+  window.cubeDebug = {
+    hold(rgb) { pickAt(rgb.map(clamp01)); mouseDown = true; },
+    release() { mouseDown = false; },
+    trace: null,
+    state: () => ({ frames, rgb: (grid ? grid.color : picked.color).map((v) => +v.toFixed(3)), num: panel.drawing.numberFor(grid ? grid.color : picked.color, PANEL.match), near: panel.drawing.nearest(grid ? grid.color : picked.color).slice(0, 2).map((x) => [x.c.n, +x.away.toFixed(3)]), mouseDown, idleFor: +idleFor.toFixed(2), grid: !!grid, shatter, dwellOn: panel.dwellOn, dwell: panel.dwell, lock: lock.visible, lockShow, at: panel.at, left: panel.drawing.colors.map((c) => panel.drawing.left(c.n)) })
+  };
+}
 
 // Idle, the cube floats slowly up and down; picking, it settles still under your fingers.
 let floatTime = 0, floating = 1;
@@ -650,6 +697,7 @@ function levitate(dt, active) {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1), inXR = renderer.xr.isPresenting;
+  frames++;
   placePalette(dt, inXR);
   if (inXR) {
     const xrCamera = renderer.xr.getCamera(), eye = xrCamera.getWorldPosition(new THREE.Vector3()), inputs = panelInputs();
@@ -665,14 +713,23 @@ renderer.setAnimationLoop(() => {
     });
     updateRight(dt);
   } else {
+    // In the browser: the drawing on the left, the cube on the right, the mouse for a hand.
     holding = touching = aiming = false;
-    panel.hide();
     tray.hide();
+    panel.place(DESK.panel, camera.quaternion);
+    panel.update(dt, {
+      head: camera.position.clone(), headQuat: camera.quaternion, inputs: [], busy: () => false,
+      rgb: grid ? grid.color : picked.color, onTiles: !!grid && shatter === 1, picking: mouseDown, feel: null,
+      pinchOn: F.pinchOn, pinchOff: F.pinchOff
+    });
   }
   const active = mouseDown || holding || touching || aiming;
-  if (grid && !active && !holdOpen) { // let go on a tile: that's the color, and a number's color goes in
+  // Letting go counts once it has lasted a moment, so a fingertip lifting a hair off the cube doesn't take a tile
+  // (or miss one) before the lock-in circle could fill.
+  idleFor = active ? 0 : idleFor + dt;
+  if (grid && !active && !holdOpen && idleFor >= F.release) { // let go on a tile: that's the color, and a number's color goes in
     const take = rested || grid.color; // the tile it rested on, not wherever letting go nudged it
-    if (inXR && shatter === 1) panel.release(take);
+    if (shatter === 1) panel.release(take);
     sfx.close();
     commitGrid(take);
   }

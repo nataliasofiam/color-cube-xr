@@ -73,15 +73,14 @@ export function rumble(source, strength = 0.3, ms = 20) {
 
 // ---- The cube ----------------------------------------------------------------------------------------------------
 export const sfx = {
-  /** The face parting into tiles: glass coming apart. */
+  /** The face parting into tiles: a soft breath of glass and a low tick. Neutral, so it doesn't read as a success. */
   open() {
-    hiss({ dur: 0.35, gain: 0.05, freq: 5000, to: 2200, q: 2 });
-    [0, 1, 2].forEach((k) => tone({ f: 1760 * (1 + k * 0.26), at: 0.03 + k * 0.045, dur: 0.18, gain: 0.05 }));
+    hiss({ dur: 0.26, gain: 0.035, freq: 2600, to: 1500, q: 1.1 });
+    tone({ f: 380, to: 330, type: 'triangle', dur: 0.06, gain: 0.035, attack: 0.002 });
   },
-  /** The tiles closing back into the face. */
+  /** The tiles closing back into the face: the same, quieter. */
   close() {
-    hiss({ dur: 0.25, gain: 0.035, freq: 2200, to: 4200, q: 2 });
-    tone({ f: 1400, to: 1000, at: 0.02, dur: 0.12, gain: 0.035 });
+    hiss({ dur: 0.2, gain: 0.025, freq: 1500, to: 2400, q: 1.1 });
   },
   /** Onto another tile: a small click, higher toward the top right of the tiles. */
   tick(k = 0) {

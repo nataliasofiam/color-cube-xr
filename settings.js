@@ -32,8 +32,10 @@ export const LOOK = {
 };
 
 export const FEEL = {
-  trayWidth: 0.16,        // the frosted pane the cube floats over (tray.js)
-  trayDepth: 0.12,
+  trayWidth: 0.11,        // the frosted pane the cube floats over (tray.js): small, thin and faint
+  trayDepth: 0.08,
+  trayThickness: 0.0012,
+  trayGlass: 0.07,        // how milky it is, when a hand brings it into view
   trayAhead: 0.34,        // where it opens: this far ahead of you
   trayRight: 0.17,        // this far to the right
   trayBelow: 0.34,        // and this far under eye height
@@ -54,6 +56,7 @@ export const FEEL = {
   reopen: 0.5,            // after sliding off the tiles, how long before they can open again
   rest: 0.12,             // the ring on a tile this long: that's the tile letting go takes
   letGo: 0.006,           // pinching, the fingers parting this much from their closest freezes the ring, to let go
+  release: 0.12,          // and letting go counts once it has lasted this long
   lingerStill: 0.012,     // of the cube's size, the ring can drift and still be still
   shatter: 0.45,          // the face parting into tiles, and closing up again
   tileStagger: 0.2        // of that, how far apart the tiles start

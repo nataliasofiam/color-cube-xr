@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Color Cube</title>
-  <meta name="description" content="A WebXR color-by-number: an RGB cube on your left hand, picked with your right, colors in the drawing in front of you.">
+  <meta name="description" content="A color-by-number on an RGB cube: pick each number's color on the cube, in the browser or in a WebXR headset.">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css">
   <style>
     /* Type: Inter throughout, on the same small scale as the panel's (type.js): title 15/600, body 14/400, caption 13. */
@@ -21,6 +21,7 @@
     .swatch__hex { font-size: 13px; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
     /* XRButton positions itself; keep it in the corner of the HUD instead. */
     .xr button, .xr a { position: static !important; transform: none !important; width: auto !important; padding: 12px 18px !important; border: 1px solid rgba(255,255,255,.5) !important; border-radius: 999px !important; background: rgba(0,0,0,.25) !important; color: var(--ink) !important; font-family: inherit !important; font-size: 13px !important; line-height: 1 !important; font-weight: 600 !important; letter-spacing: .01em !important; opacity: 1 !important; }
+    .about { max-width: 30ch; }
     .in-xr .hud { display: none; }
     @media (max-width: 560px) { .hud { flex-direction: column; align-items: flex-start; padding: 16px; } }
   </style>
@@ -35,8 +36,7 @@
   <div class="hud">
     <div class="about">
       <h1>Color cube</h1>
-      <p>Every point on the cube is its own color. In a headset it floats over a glass tray you can carry anywhere: pinch it with your right hand and slide the ring, or point a controller and pull the trigger. Here, drag on it. Hold still on a color for a moment and its face breaks into tiles of the colors around it, for a finer pick.</p>
-      <p>In a headset a color-by-number drawing opens in front of you. The slab above it says which number to pick; find that number's color on the cube, hold still till it breaks into tiles, and hold or let go on the tile, and every area with that number fills in. Close is good enough, and the slab says which way to go when you miss. The legend beside it lists them all, and the arrows at the drawing's corners bring another.</p>
+      <p>Drag on the cube to find each number's color, then hold still until the circle fills.</p>
       <div class="swatch-row"><span class="swatch" aria-hidden="true"></span><span class="swatch__hex" aria-live="polite"></span></div>
     </div>
     <div class="xr"></div>

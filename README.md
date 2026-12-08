@@ -7,7 +7,7 @@ A WebXR color-by-number. An RGB cube, every point on it its own color, floats ov
 - **Controller**: point at the cube and hold the trigger.
 - **Hold still** while picking (a tenth of a second): the rest of the cube falls away behind the ring's face, and the face parts into 3×3 blocks of the colors around yours, a step of 0.15 per channel apart. Keep sliding across them and let go to take one; slide off them and the cube comes back together. The tiles and a number's color are both a little sticky, so a hand's tremor on an edge doesn't flick between two; and as your fingers part to let go the ring stays put, so letting go takes the tile you were resting on.
 
-The tray is in `tray.js`, its settings in `settings.js` under `FEEL` (`tray…`). Without a headset, drag on the cube with the mouse.
+The tray is in `tray.js`, its settings in `settings.js` under `FEEL` (`tray…`). Without a headset it all plays in the browser: the drawing and its slabs face you on the left and the cube on the right. Drag on the cube to pick, hold still for the tiles and till the circle fills, and click the arrows to change drawings. `?debug` adds a `window.cubeDebug` hook for scripted checks.
 
 ## The drawing
 

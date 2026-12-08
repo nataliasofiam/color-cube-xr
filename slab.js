@@ -113,13 +113,14 @@ export class Slab {
    * `wash`: a dark wash behind the ink (slabs with text); without it the glass is clear frosted glass. `order`: when
    * it's drawn among the see-through things (its face just after its glass).
    */
-  constructor(parent, { band = 0.012, corner = 0.012, glass = () => P.slabGlass, wash = true, order = 1 } = {}) {
+  constructor(parent, { band = 0.012, corner = 0.012, glass = () => P.slabGlass, wash = true, order = 1, thickness = () => P.thickness } = {}) {
     this.group = new THREE.Group();
     parent.add(this.group);
     this.band = band;
     this.corner = corner;
     this.glassOf = glass;
     this.wash = wash;
+    this.thicknessOf = thickness;
     this.material = glassMaterial();
     this.glass = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     // Drawn in a fixed order after the paper, glass then its face: sorted by distance instead, the drawing's layer
@@ -146,8 +147,9 @@ export class Slab {
     if (w === this.w && h === this.h) return false;
     this.w = w; this.h = h;
     const band = Math.min(this.band, w / 2, h / 2);
-    const g = new THREE.ExtrudeGeometry(roundedShape(w / 2, h / 2, this.corner), { depth: P.thickness, bevelEnabled: false, curveSegments: 6 });
-    g.translate(0, 0, -P.thickness);   // its face flush with z = 0
+    const depth = this.thicknessOf();
+    const g = new THREE.ExtrudeGeometry(roundedShape(w / 2, h / 2, this.corner), { depth, bevelEnabled: false, curveSegments: 6 });
+    g.translate(0, 0, -depth);   // its face flush with z = 0
     this.glass.geometry.dispose();
     this.glass.geometry = g;
     this.material.uniforms.uInner.value.set(w / 2 - band, h / 2 - band);

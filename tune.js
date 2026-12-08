@@ -34,7 +34,7 @@ const GROUPS = [
     ['frost', 'Frost grain', 0, 1, 0.01], ['scrim', 'Wash behind the ink', 0, 0.9, 0.01],
     ['showNear', 'Frame shows within (cm)', 2, 40, 0.5, 100], ['hideFar', 'Frame hides past (cm)', 2, 50, 0.5, 100],
     ['faceEase', 'Turn to face you (s)', 0.02, 1, 0.01], ['deadZone', 'Two-hand turn dead zone (°)', 0, 20, 0.5]]],
-  ['FEEL', 'The tray', [['trayWidth', 'Width (cm)', 6, 40, 0.5, 100], ['trayDepth', 'Depth (cm)', 6, 40, 0.5, 100],
+  ['FEEL', 'The tray', [['trayWidth', 'Width (cm)', 4, 40, 0.5, 100], ['trayDepth', 'Depth (cm)', 4, 40, 0.5, 100], ['trayThickness', 'Thickness (mm)', 0.2, 10, 0.1, 1000], ['trayGlass', 'Glass opacity', 0, 0.4, 0.005],
     ['trayAhead', 'Opens ahead of you (cm)', 15, 80, 0.5, 100], ['trayRight', 'To the right (cm)', -40, 40, 0.5, 100],
     ['trayBelow', 'Below eye height (cm)', 0, 70, 0.5, 100], ['trayTilt', 'Tips toward you (°)', -30, 60, 0.5],
     ['trayHover', 'Cube floats over it (cm)', 0, 15, 0.5, 100], ['trayScaleMin', 'Smallest (two hands)', 0.2, 1, 0.05], ['trayScaleMax', 'Largest (two hands)', 1, 6, 0.1], ['paletteEase', 'Follow lag (s)', 0, 0.6, 0.01]]]
