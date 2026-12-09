@@ -1,5 +1,9 @@
-// Frosted glass: the frame round the drawing, and the slabs the banner and the arrows are made of. A slab
-// is a sheet of that glass with a canvas painted onto its face, so text and swatches sit in the glass itself.
+// Frosted glass: the frame round the drawing, the tray, and the slabs the arrows are made of. A slab is a sheet of
+// that glass with a canvas painted onto its face, so text and swatches sit in the glass itself.
+//
+// A slab can also go edgeless (`edge: false`): no sheet of glass at all, only the painted face on its dark wash. The
+// slabs that are read rather than touched — the banner over the drawing, the toast over the cube — are made that way,
+// so what you see is the words and nothing round them.
 import * as THREE from 'three';
 import { PANEL as P } from './settings.js';
 
@@ -12,7 +16,8 @@ export const px = (m) => Math.max(1, Math.round(m * PX));
 
 // Light ink on a dark wash: it reads over whatever the glass is in front of, a bright room or a dark one. Every ink
 // here meets WCAG AA (4.5:1) in the worst case, the wash (PANEL.scrim, 0.9) in front of a white room: the plain text
-// about 6.2:1, `dim` 5.4:1, `faint` 4.9:1. The wash leaves a rim of the frosted glass showing round each slab.
+// about 6.2:1, `dim` 5.4:1, `faint` 4.9:1. On a slab of glass the wash leaves a rim of it showing round the edge; on
+// an edgeless slab the wash runs right out to its corners, with no rim and no line.
 export const INK = {
   text: '#f8f4ec',
   dim: 'rgba(248,244,236,0.86)',
@@ -116,8 +121,17 @@ export function glassMaterial() {
   });
 }
 
-/** The wash behind a slab's ink: over its face, short of a thin rim where the frosted glass shows. */
-export function scrim(ctx, w, h, radius = 0.012) {
+/**
+ * The wash behind a slab's ink: over its face, short of a thin rim where the frosted glass shows, and lined where the
+ * two meet. `rimmed` false (an edgeless slab, with no glass behind it) fills the whole face instead, bare of both.
+ */
+export function scrim(ctx, w, h, radius = 0.012, rimmed = true) {
+  if (!rimmed) {
+    roundRect(ctx, 0, 0, w, h, px(radius));
+    ctx.fillStyle = INK.scrim();
+    ctx.fill();
+    return;
+  }
   const line = Math.max(1, px(0.0008)), rim = px(0.005), r = Math.max(1, px(radius) - rim);
   roundRect(ctx, rim + line / 2, rim + line / 2, w - 2 * rim - line, h - 2 * rim - line, r);
   ctx.fillStyle = INK.scrim();
@@ -127,26 +141,33 @@ export function scrim(ctx, w, h, radius = 0.012) {
   ctx.stroke();
 }
 
-/** A sheet of frosted glass with a canvas on its face. Its own space is meters, the origin at its middle. */
+/**
+ * A canvas on a sheet of frosted glass — or on nothing at all (`edge: false`), which is only the canvas. Its own
+ * space is meters, the origin at its middle.
+ */
 export class Slab {
   /**
-   * `wash`: a dark wash behind the ink (slabs with text); without it the glass is clear frosted glass. `order`: when
+   * `wash`: a dark wash behind the ink (slabs with text); without it the glass is clear frosted glass. `edge`: the
+   * sheet of glass itself, its bevelled edge and its glints; false leaves the painted face on its own. `order`: when
    * it's drawn among the see-through things (its face just after its glass).
    */
-  constructor(parent, { band = 0.012, corner = 0.012, glass = () => P.slabGlass, wash = true, order = 1, thickness = () => P.thickness } = {}) {
+  constructor(parent, { band = 0.012, corner = 0.012, glass = () => P.slabGlass, wash = true, edge = true, order = 1, thickness = () => P.thickness } = {}) {
     this.group = new THREE.Group();
     parent.add(this.group);
     this.band = band;
     this.corner = corner;
     this.glassOf = glass;
     this.wash = wash;
+    this.edge = edge;
     this.thicknessOf = thickness;
-    this.material = glassMaterial();
-    this.glass = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-    // Drawn in a fixed order after the paper, glass then its face: sorted by distance instead, the drawing's layer
-    // could be drawn after a slab lying over it (the arrows) and paint it out, as neither writes depth.
-    this.glass.renderOrder = order;
-    this.group.add(this.glass);
+    if (edge) {
+      this.material = glassMaterial();
+      this.glass = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+      // Drawn in a fixed order after the paper, glass then its face: sorted by distance instead, the drawing's layer
+      // could be drawn after a slab lying over it (the arrows) and paint it out, as neither writes depth.
+      this.glass.renderOrder = order;
+      this.group.add(this.glass);
+    }
 
     this.canvas = document.createElement('canvas');
     this.ctx = this.canvas.getContext('2d');
@@ -166,14 +187,16 @@ export class Slab {
   size(w, h) {
     if (w === this.w && h === this.h) return false;
     this.w = w; this.h = h;
-    const band = Math.min(this.band, w / 2, h / 2);
-    const depth = this.thicknessOf();
-    const g = new THREE.ExtrudeGeometry(roundedShape(w / 2, h / 2, this.corner), { depth, bevelEnabled: false, curveSegments: 6 });
-    g.translate(0, 0, -depth);   // its face flush with z = 0
-    this.glass.geometry.dispose();
-    this.glass.geometry = g;
-    this.material.uniforms.uInner.value.set(w / 2 - band, h / 2 - band);
-    this.material.uniforms.uBand.value = band;
+    if (this.edge) {
+      const band = Math.min(this.band, w / 2, h / 2);
+      const depth = this.thicknessOf();
+      const g = new THREE.ExtrudeGeometry(roundedShape(w / 2, h / 2, this.corner), { depth, bevelEnabled: false, curveSegments: 6 });
+      g.translate(0, 0, -depth);   // its face flush with z = 0
+      this.glass.geometry.dispose();
+      this.glass.geometry = g;
+      this.material.uniforms.uInner.value.set(w / 2 - band, h / 2 - band);
+      this.material.uniforms.uBand.value = band;
+    }
     this.face.scale.set(w, h, 1);
     this.canvas.width = px(w);
     this.canvas.height = px(h);
@@ -187,18 +210,19 @@ export class Slab {
     const { ctx, canvas } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (this.wash) scrim(ctx, canvas.width, canvas.height, this.corner);
+    if (this.wash) scrim(ctx, canvas.width, canvas.height, this.corner, this.edge);
     fn(ctx, canvas.width, canvas.height);
     this.texture.needsUpdate = true;
   }
 
   /** Every frame: whether it's being pressed, where the head is in its parent's space, and how shown it is (0 to 1). */
   update(dt, pressed, head, show = 1) {
-    const u = this.material.uniforms;
-    u.uShow.value = show;
     this.face.material.opacity = show;
     this.group.visible = show > 0;
     this.held += ((pressed ? 1 : 0) - this.held) * Math.min(1, dt / P.fade);
+    if (!this.edge) return;   // nothing to light: there is no glass
+    const u = this.material.uniforms;
+    u.uShow.value = show;
     u.uHeld.value = this.held;
     u.uGlass.value = this.glassOf();
     u.uFrost.value = P.frost;

@@ -92,7 +92,7 @@ export const PANEL = {
   flood: 0.45,            // one area filling with its color
   floodStagger: 0.7,      // of that, how far apart the areas of a number start
 
-  bannerHeight: 0.104,    // the one slab, over the drawing: which number to pick now, and the arrows
+  bannerHeight: 0.104,    // the one slab over the drawing (no glass round it): which number to pick now, and the arrows
   gap: 0.016,             // between it and the drawing
   // The arrows at the banner's right end: the painting before and after. Everything here is pressed by hand in a
   // headset, so they are 45 by 54 mm as the panel opens, with a margin of slop round each one, and far enough apart
@@ -101,7 +101,7 @@ export const PANEL = {
   arrowHeight: 0.075,
   arrowGap: 0.013,        // between the two
   arrowSlop: 0.011,       // reaching past each one's edge, where a press still counts
-  arrowLift: 0.006,       // off the banner's glass, so they read as panes over it
+  arrowLift: 0.006,       // off the banner's face, so they read as panes of glass over it
   press: 0.014,           // a fingertip this close to an arrow presses it
   release: 0.03,          // and lifts off this far
 
@@ -109,7 +109,7 @@ export const PANEL = {
   thickness: 0.004,
   corner: 0.012,          // the frame's and the slabs' outer corners' rounding
   glass: 0.16,            // how milky the frame's frosted glass is
-  slabGlass: 0.3,         // and the slabs'
+  slabGlass: 0.3,         // and the arrows', the one slab left with glass round it
   frost: 0.8,             // how grainy and clouded the frosting is
   scrim: 0.9,             // the dark wash behind the slabs' ink: at 0.9 their text is AA even against a white room
   showNear: 0.15,         // a hand or controller this close shows the frame

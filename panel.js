@@ -1,6 +1,6 @@
-// A painting to color in by number, in front of you, and one frosted-glass slab over it: the banner, with the number
-// to pick on the cube now, the color you hold beside it, whose painting it is, and the arrows to the painting before
-// and after. Everything else is the painting.
+// A painting to color in by number, in front of you, and one slab over it: the banner, with the number to pick on the
+// cube now, the color you hold beside it, whose painting it is, and the arrows to the painting before and after. The
+// banner is its words on a dark wash, no glass round them. Everything else is the painting.
 //
 // One number at a time, the lowest still wanted: there is no getting ahead of the painting, and the banner always
 // shows the one color it is after. Nothing is touched to color it in. Pick that number's color on the cube, hold
@@ -106,8 +106,9 @@ export class Panel {
     this.drawMesh.renderOrder = 0;
     this.art.add(this.drawMesh);
 
-    // The one slab, over the drawing, and the arrows lying on its right end.
-    this.banner = new Slab(this.sheet);
+    // The one slab, over the drawing, and the arrows lying on its right end. The banner carries no glass of its own:
+    // only its wash and its ink, so the arrows are the one thing on it that looks touchable.
+    this.banner = new Slab(this.sheet, { edge: false });
     this.arrows = [new Slab(this.banner.group, { corner: 0.008, band: 0.008 }), new Slab(this.banner.group, { corner: 0.008, band: 0.008 })];
 
     // The live thing on the banner: the color you hold just now, beside the number's.

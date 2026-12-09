@@ -1,6 +1,9 @@
-// The toast: one line of frosted glass hanging over the cube, facing you, where everything is said. While you hunt
-// for a color it is the tip ("ALMOST 3 — GO WARMER", "TOO COOL"); when a number goes in it is the news. It lives over
-// the cube and not on the painting, because that is where your eyes are while your hand moves.
+// The toast: one line hanging over the cube, facing you, where everything is said. While you hunt for a color it is
+// the tip ("ALMOST 3 — GO WARMER", "TOO COOL"); when a number goes in it is the news. It lives over the cube and not
+// on the painting, because that is where your eyes are while your hand moves.
+//
+// No glass round it: a dark wash under the line, enough for the words to read over a bright room or a dark one, and
+// nothing more.
 //
 // It fades in when there is something to say and out when there isn't, pops on a new line, and shakes on bad news.
 // Its size follows the cube's: PANEL.toastWide cube edges across, however big the cube has been scaled.
@@ -21,7 +24,7 @@ export class Toast {
     this.root = new THREE.Group();
     this.root.visible = false;
     scene.add(this.root);
-    this.slab = new Slab(this.root, { band: 0.006, corner: H / 2, order: 6 });
+    this.slab = new Slab(this.root, { corner: H / 2, edge: false, order: 6 });
     this.slab.size(W, H);
     this.tip = null;     // { n, line, kind }, or null for nothing to say
     this.key = null;     // what is painted now
